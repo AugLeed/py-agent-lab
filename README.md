@@ -1,6 +1,6 @@
 # py-agent-lab
 
-> 面向 Java 背景开发者的 **Python + AI Agent 渐进式学习工程**：以 `toyharness` 的 13 章为教案，先手写零框架 Agent 内核（协议 / Loop / 工具 / 上下文）掌握运行原理，再用 pydantic、OpenAI SDK 等框架实现同一件事，理解生态在替你解决什么问题。Mock 模式无需 API Key 即可跑。
+> 面向 Java 背景开发者的 **Python + AI Agent 渐进式学习工程**：先手写零框架 Agent 内核（协议 / Loop / 工具 / 上下文）掌握运行原理，再用 pydantic、OpenAI SDK 等框架实现同一件事，理解生态在替你解决什么问题。Mock 模式无需 API Key 即可跑。
 
 不从 LangChain 之类的框架入门——框架是壳，协议和 Loop 才是地基。
 
@@ -8,7 +8,7 @@
 
 ---
 
-## 快速开始（不需要 API Key）
+## 快速开始
 
 ```bash
 cd py-agent-lab
@@ -59,11 +59,5 @@ py-agent-lab/
 后续章节按教案节奏往 `kernel/` 里加文件：`loop.py`(ch02)、`prompt.py`(ch03)、`tool.py`(ch04)、`context.py`(ch05-07)、`memory.py`(ch06)、`mcp.py`(ch08)、`skills.py`(ch09)、`subagent.py`(ch10)、`guardrails.py`(ch11)、`server/`(ch12)。
 
 ---
-
-## 和 toyharness 的关系
-
-- `toyharness` 是 **Java 教案**：`docs/md/` 13 章 + 32 个 Java 类。
-- `py-agent-lab` 是 **Python 练习册**：同一套概念，用 Python 重写一遍，重点补齐 Python 语言与生态。
-- 每章的正确学法：**读 toyharness 章节 → 看这里对应的 Python 代码 → 改代码 → 跑测试**。
 
 详细路线见 `LEARNING_GUIDE.md`。
