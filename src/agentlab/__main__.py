@@ -8,15 +8,16 @@ import argparse
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="agentlab",
-        description="py-agent-lab：最小 Agent Loop 演示",
+        description="py-agent-lab：第 01 章 对接 LLM 演示",
     )
-    parser.add_argument("question", nargs="?", help="要问 Agent 的问题；不传则运行内置演示")
+    parser.add_argument("question", nargs="?", help="要问模型的问题；不传则运行内置演示")
     args = parser.parse_args()
 
-    from agentlab.demo import ask, run_demo
+    from agentlab.demo import chat, run_demo
+    from agentlab.kernel.model import model_from_env
 
     if args.question:
-        ask(args.question)
+        chat(model_from_env(), args.question)
     else:
         run_demo()
 
