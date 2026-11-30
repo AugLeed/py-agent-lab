@@ -1,0 +1,37 @@
+[project]
+name = "py-agent-lab"
+version = "0.1.0"
+description = "面向 Java 背景开发者的 Python + AI Agent 渐进式学习工程：以 toyharness 13 章为教案，先手写零框架 Agent 内核（协议/Loop/工具/上下文），再用 pydantic 与 OpenAI SDK 对照框架生态；Mock 模式开箱即跑。"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28",              # HTTP 客户端，对标 OkHttp / RestTemplate
+    "pydantic>=2.10",           # 数据校验 + 序列化，对标 Jackson + Bean Validation
+    "pydantic-settings>=2.7",   # 配置读取，对标 Spring @ConfigurationProperties
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",              # 测试，对标 JUnit
+    "ruff>=0.9",                # lint + format，对标 Checkstyle / Spotless
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentlab"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

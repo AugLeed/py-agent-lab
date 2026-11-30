@@ -1,0 +1,163 @@
+# 学习总纲：从 Java 编程到 Python + AI Agent
+
+> 这份文档是"怎么学"的说明书。代码是练手材料，`toyharness/docs/md/` 是教材。
+
+---
+
+## 一、先建立整体判断
+
+你已有的 Java 经验不是包袱，是优势：Agent 工程里的**接口抽象、依赖注入、责任链、策略模式、配置外置、分层架构**，和 Java 后端完全同构。真正陌生的只有两件事：
+
+1. **Python 这门语言的表达方式**（没有大括号、没有显式类型、包管理完全不同）；
+2. **Agent 的运行范式**（不是"调用一个 API 拿结果"，而是"模型在循环里根据反馈调工具"）。
+
+所以学习顺序必须是：
+
+```
+第 1 步：手写最小 Loop（ch01+ch02+ch04）→ 看懂 Agent 是什么
+第 2 步：逐章往 Loop 上包能力（ch03, ch05-11）→ 看懂工程约束
+第 3 步：用框架实现同一件事 → 看懂生态在替你做什么
+第 4 步：部署与评测（ch12-13）
+```
+
+**不要反过来**：先学 LangChain，你只会记得 `AgentExecutor.invoke()`，永远不知道里面转了几圈。
+
+---
+
+## 二、Java → Python 心智映射表
+
+先看这张表，能省掉一半的"这玩意儿怎么对应我熟悉的东西"。
+
+| 你熟悉的 Java | 这里的 Python | 关键差异 |
+|---|---|---|
+| `pom.xml` + Maven | `pyproject.toml` + `uv` | `uv sync` ≈ `mvn dependency:resolve`；`uv run` 自动激活 `.venv` |
+| `src/main/java/com/x/y` | `src/agentlab/kernel/` | 包 = 文件夹 + `__init__.py`；`src` layout 避免自己导入自己 |
+| `interface` / `abstract class` | `ABC` + `@abstractmethod` | 也可以完全不声明（duck typing），但教学代码建议写清楚 |
+| DTO / `record` | `@dataclass` | 自动生成 `__init__`/`__repr__`/`__eq__`；`frozen=True` ≈ record |
+| `List<String>` / `Map<String,Object>` | `list[str]` / `dict[str, Any]` | 只是**类型提示**，运行时不强制 |
+| `Optional<T>` / `null` | `T \| None` / `None` | `None` 是唯一空值；`True/False` 大写开头 |
+| 构造器重载 | 默认参数 / `@classmethod` | Python 不支持同名方法重载 |
+| `static` 方法 | `@staticmethod` / `@classmethod` | 后者第一个参数是 `cls` |
+| `private` | `_name`（约定） | 没有真正的访问控制，靠自觉 |
+| `equals` / `==` 引用比较 | `==` / `is` | `is` 才比较身份（对标 Java `==`） |
+| `try-catch-finally` | `try-except-finally` | 异常是 `raise XxxError(...)` |
+| `Logger.info(...)` | `print(...)` / `logging` | 教学阶段用 print 看链路最直观 |
+| `String.format` | f-string：`f"{x}"` | 3.6+ 的语法，最常用 |
+| `Stream` + `collect` | 列表推导式 `[f(x) for x in xs]` | 更短，也更容易滥用 |
+| lambda 表达式 | `lambda x: x+1` 或普通函数 | 函数是"一等公民"，可以当参数传 |
+| JUnit `@Test` + `assertEquals` | `pytest` 里裸写 `assert x == y` | 不需要断言库 |
+| Jackson / Bean Validation | `pydantic` | `BaseModel` + 自动校验 + `model_dump()` |
+| Spring `@ConfigurationProperties` | `pydantic-settings` | 读 `.env` / 环境变量 |
+| OkHttp / RestTemplate | `httpx` | `client.post(url, json=payload)` |
+| Spring Boot | `FastAPI` + `uvicorn` | 第 12 章再用 |
+| `CompletableFuture` | `async/await` | 第 12 章性能优化时再学 |
+| `main()` | `if __name__ == "__main__":` | 模块被导入时不执行 |
+
+**一句话记忆**：Java 是"先声明类型，编译器帮你检查"；Python 是"先写逻辑，类型提示给人和工具看"。
+
+---
+
+## 三、Python 生态地图（你需要知道的框架/工具）
+
+按"什么时候用"排序，不要一次全装：
+
+| 类别 | 工具 | 对标 Java | 什么时候引入 |
+|---|---|---|---|
+| 包管理 | **uv** + `pyproject.toml` | Maven / Gradle | 第 0 天，本项目已配好 |
+| 测试 | **pytest** | JUnit | 第 1 章，写验收测试 |
+| 数据建模 | **dataclasses**（标准库） | POJO / DTO | 第 1 章，手写协议层 |
+| 数据校验 | **pydantic v2** | Jackson + Bean Validation | 手写协议完成后，第 1 章对照 |
+| HTTP | **httpx** | OkHttp | 第 1 章，手写 OpenAI 客户端 |
+| 配置 | **pydantic-settings** | @ConfigurationProperties | 接真实模型时 |
+| 静态检查 | **ruff** | Checkstyle + Spotless | 随时，`make lint` / `make fmt` |
+| LLM SDK | `openai` / `anthropic` 官方 SDK | 官方 Java SDK | 手写客户端完成后对照 |
+| Web 服务 | **FastAPI** + uvicorn | Spring Boot | 第 12 章 |
+| Agent 框架 | LangChain / LangGraph / OpenAI Agents SDK | 无直接对标 | **最后**才看，当对照材料 |
+| 异步 | `asyncio` | 线程池 / CompletableFuture | 第 12 章 |
+
+> 关于 LangChain 之类的框架：它们解决的是"生态复用和编排抽象"，不是"Agent 原理"。你手写完 Loop 之后再看，半小时就能看明白；反过来学，三个月还在查 API。
+
+---
+
+## 四、13 章学习路线（与 toyharness 严格对齐）
+
+| 章 | 教案 (`toyharness/docs/md/`) | 本项目代码 | Python 知识点 | 验收标准 |
+|---|---|---|---|---|
+| 01 | `01-对接LLM.md` | `kernel/protocol.py`、`kernel/model.py`、`framework/*` | dataclass、typing、ABC、httpx、pydantic | 能手写请求/响应协议，Mock 与真模型可切换 |
+| 02 | `02-最小AgentLoop.md` | `kernel/loop.py` | 列表 append、for 循环、回调参数 | 能解释三个不变量，能给 Loop 加事件日志 |
+| 03 | `03-提示词层.md` | `kernel/prompt.py` | 多行字符串、常量、分层组织 | 能说清"工具清单不写进 system prompt" |
+| 04 | `04-工具层.md` | `kernel/tool.py` | 函数作参数、dict、ast、异常处理 | 能自己加一个工具，模型自动调用 |
+| 05 | `05-上下文设计.md` | 待建 `kernel/context.py` | token 计数、字符串拼接、缓存前缀 | 能统计一次调用各部分的 token 占比 |
+| 06 | `06-会话记忆.md` | 待建 `kernel/memory.py` | pathlib、JSON 读写、datetime | 重启进程后历史不丢 |
+| 07 | `07-上下文管理三原语.md` | 待建 `kernel/compaction.py` | 阈值算法、摘要 prompt | 超阈值自动压缩，历史仍单向生长 |
+| 08 | `08-MCP.md` | 待建 `kernel/mcp.py` | subprocess、JSON-RPC、stdio | 能连一个 stdio MCP server 并列出工具 |
+| 09 | `09-Skills.md` | 待建 `kernel/skills.py` | YAML frontmatter、文件遍历 | 三层渐进式披露生效 |
+| 10 | `10-子代理与多智能体.md` | 待建 `kernel/subagent.py` | 实例隔离、递归防护 | 子 Agent 有独立上下文，不污染主线 |
+| 11 | `11-工程与确定性约束.md` | 待建 `kernel/guardrails.py` | 异常层级、白名单、风险分级 | 白名单外命令需要人工确认 |
+| 12 | `12-性能部署与评测.md` | 待建 `framework/api.py` | FastAPI、asyncio、基准测试 | 有 HTTP 接口和简单评测脚本 |
+| 13 | `13-前沿展望.md` | 阅读笔记 | 概念梳理 | 能说清当前方案的边界 |
+| 附录 | `附录-术语速查路径.md` | 随时查 | 术语表 | 遇到术语就查，不硬记 |
+
+**每章的固定动作**（很重要）：
+
+1. 读教案对应章节，摘 3 个你觉得最关键的句子；
+2. 打开本项目对应代码，找出这 3 句话分别落在哪几行；
+3. 改一处代码（加工具、改 prompt、改阈值），跑 `make test`；
+4. 在 `lessons/README.md` 对应行打勾或写一句笔记。
+
+---
+
+## 五、第一周怎么走（具体到每天）
+
+### Day 1 — 让它跑起来
+```bash
+cd py-agent-lab
+make init
+make run
+```
+看输出里 `[1] → 调用模型`、`工具 get_time(...)`、`观察 → ...`。对照 `kernel/loop.py` 的五阶段注释，把执行顺序在纸上画一遍。然后换几个问题：`make ask Q="计算 (1+2)*3"`。
+
+### Day 2 — 拆开看协议
+读 `kernel/protocol.py`，注意 `Message` 的 `tool_calls` 为什么用 `field(default_factory=list)`。读 `kernel/model.py` 的 `MockChatModel`，自己加一个关键词（比如"讲个笑话"）让它触发一个新工具。
+
+### Day 3 — 加一个工具
+在 `kernel/tool.py` 里仿照 `get_time` 写 `joke()`，在 `register_builtin_tools()` 注册。跑 `make run`，看模型是否会自动选它。给 `tests/test_kernel.py` 加一条断言。
+
+### Day 4 — 读教案 + 对照框架
+读 toyharness 的 `01-对接LLM.md` 和 `02-最小AgentLoop.md`。然后看 `framework/pydantic_model.py` 和 `framework/openai_sdk_model.py`，回答一个问题：**框架替我省了哪几行代码，又多引入了什么概念？**
+
+### Day 5 — 换真模型（可选）
+根目录建 `.env`：
+```text
+AGENT_API_KEY=sk-xxxx
+AGENT_BASE_URL=https://open.bigmodel.cn/api/paas/v4
+AGENT_MODEL_NAME=glm-4.7
+```
+再跑 `make run`，观察真实模型是否按同样协议调工具。**协议不变，只换了大脑**——这是本章最重要的体会。
+
+---
+
+## 六、Java 老手最容易踩的 Python 坑
+
+1. **可变默认参数**：`def f(x=[])` 所有调用共享同一个列表 → 用 `None` 或 `field(default_factory=list)`。
+2. **缩进即语法**：4 个空格，别混 tab；Java 里格式不规范能编译，Python 里直接语法错。
+3. **`self`**：实例方法第一个参数必须写，调用时不用传。忘了写是最常见报错。
+4. **`None` 与 falsy**：`if x:` 时 `0`、`""`、`[]`、`None` 都是 false。要判空用 `if x is None:`。
+5. **`is` vs `==`**：`is` 是身份（Java 的 `==`），`==` 是值相等（Java 的 `equals`）。
+6. **类型提示不强制**：`list[str]` 只是提示，运行时传错不会自动报错。真要校验用 pydantic。
+7. **导入路径**：必须用 `uv run` 或激活 `.venv`，否则 `import agentlab` 找不到（这是 `src` layout 的正常现象）。
+8. **闭包晚绑定**：循环里创建 lambda 引用循环变量，会全指向最后一个值。用默认参数绑定。
+9. **别全局 pip install**：所有依赖都进 `pyproject.toml`，用 `uv add xxx`。
+10. **异常要兜在边界**：工具执行失败要把异常变成字符串回填给模型，不能让它炸掉整个 Loop（`Toolbox.execute` 就是这个模式）。
+
+---
+
+## 七、怎么判断自己学会了
+
+能不看代码回答这三个问题，就说明 ch01-04 过关了：
+
+1. 一次 Agent 调用，消息列表里为什么会有 `role="tool"` 这种消息？谁写的？
+2. 模型返回 `finish_reason="tool_calls"` 时，Loop 接下来做哪三步？
+3. 为什么工具执行的异常要转成字符串，而不是直接抛给调用方？
+
+答案都在 `kernel/loop.py` 和 `kernel/tool.py` 里。

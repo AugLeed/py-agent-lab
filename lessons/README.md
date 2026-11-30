@@ -1,0 +1,34 @@
+# 章节练习索引
+
+> 每完成一章，把状态改成 `[x]`，并在笔记栏写一句你自己总结的话。
+> 教案在 `../toyharness/docs/md/`，Python 代码在 `../src/agentlab/`。
+
+| 章 | 练习任务 | 状态 | 我的笔记 |
+|---|---|---|---|
+| 01 对接 LLM | 手写 Message/ToolCall/ChatResponse；对比 pydantic 版；切换真模型 | [x] | 已实现 kernel/protocol.py + model.py |
+| 02 最小 Agent Loop | 给 Loop 加一个 `on_event` 日志；说出三个不变量 | [x] | 已实现 kernel/loop.py |
+| 03 提示词层 | 修改 SYSTEM_PROMPT，观察模型行为变化 | [x] | 已实现 kernel/prompt.py |
+| 04 工具层 | 新增一个工具并让模型自动调用 | [x] | 已实现 kernel/tool.py（get_time / calculator）|
+| 05 上下文设计 | 建 `kernel/context.py`，统计各部分 token 占比 | [ ] | |
+| 06 会话记忆 | 建 `kernel/memory.py`，历史落盘 JSON | [ ] | |
+| 07 上下文管理三原语 | 建 `kernel/compaction.py`，实现阈值压缩 | [ ] | |
+| 08 MCP | 建 `kernel/mcp.py`，连 stdio server | [ ] | |
+| 09 Skills | 建 `kernel/skills.py`，解析 SKILL.md frontmatter | [ ] | |
+| 10 子代理与多智能体 | 建 `kernel/subagent.py`，独立上下文 + 防递归 | [ ] | |
+| 11 工程与确定性约束 | 建 `kernel/guardrails.py`，命令白名单 | [ ] | |
+| 12 性能部署与评测 | 建 `framework/api.py`（FastAPI）+ 评测脚本 | [ ] | |
+| 13 前沿展望 | 写一页读书笔记：当前 Agent 的边界在哪 | [ ] | |
+
+---
+
+## 每章的通用动作
+
+```bash
+# 1. 读教案：../toyharness/docs/md/0N-xxx.md
+# 2. 看代码：../src/agentlab/kernel/xxx.py
+# 3. 改代码，跑测试
+cd .. && make test
+# 4. 回到这里打勾、写笔记
+```
+
+不要跳过写笔记这一步。用 Java 的思维写一句"这相当于我以前写的 XXX"，记忆会牢很多。
