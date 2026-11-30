@@ -1,7 +1,7 @@
 [project]
 name = "py-agent-lab"
 version = "0.1.0"
-description = "面向 Java 背景开发者的 Python + AI Agent 渐进式学习工程：以 toyharness 13 章为教案，先手写零框架 Agent 内核（协议/Loop/工具/上下文），再用 pydantic 与 OpenAI SDK 对照框架生态；Mock 模式开箱即跑。"
+description = "面向 Java 背景开发者的 Python + AI Agent 渐进式学习工程：先手写零框架 Agent 内核（协议/Loop/工具/上下文），再用 pydantic 与 OpenAI SDK 对照框架生态；Mock 模式开箱即跑。"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
