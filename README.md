@@ -65,3 +65,9 @@ py-agent-lab/
 ---
 
 详细路线见 `LEARNING_GUIDE.md`。
+
+---
+
+## 开源协议
+
+MIT License — 可自由使用、修改、分发、商用，只需保留版权声明。详见 [LICENSE](LICENSE)。
