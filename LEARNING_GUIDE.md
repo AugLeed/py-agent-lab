@@ -2,7 +2,7 @@
 
 > 这份文档是"怎么学"的说明书。代码是练手材料，`toyharness/docs/md/` 是教材。
 >
-> **仓库当前保留第 01–02 章的代码**（协议 + 模型 + Agent Loop + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
+> **仓库当前保留第 01–03 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
 
 ---
 
@@ -87,7 +87,7 @@
 |---|---|---|---|---|
 | 01 ✅ | `01-对接LLM.md` | ✅ `kernel/protocol.py`、`kernel/model.py`、`framework/*` | dataclass、typing、ABC、httpx、pydantic | 能手写请求/响应协议，Mock 与真模型可切换 |
 | 02 ✅ | `02-最小AgentLoop.md` | ✅ `kernel/loop.py`（含工具分派、事件、保险丝） | 列表 append、for 循环、回调参数、函数作参数 | 能解释三个不变量，能给 Loop 加事件日志 |
-| 03 | `03-提示词层.md` | 待加回 `kernel/prompt.py` | 多行字符串、常量、分层组织 | 能说清"工具清单不写进 system prompt" |
+| 03 ✅ | `03-提示词层.md` | ✅ `kernel/prompt.py`（四段 system + few-shot，接入 Loop） | 多行字符串、f-string、生成器展开、tuple 不可变、闭包 | 能说清"静态放前动态放后"和"工具清单不写进 system prompt" |
 | 04 | `04-工具层.md` | 待加回 `kernel/tool.py` | 函数作参数、dict、ast、异常处理 | 能自己加一个工具，模型自动调用 |
 | 05 | `05-上下文设计.md` | 待建 `kernel/context.py` | token 计数、字符串拼接、缓存前缀 | 能统计一次调用各部分的 token 占比 |
 | 06 | `06-会话记忆.md` | 待建 `kernel/memory.py` | pathlib、JSON 读写、datetime | 重启进程后历史不丢 |
@@ -109,7 +109,7 @@
 
 ---
 
-## 五、第 01–02 章怎么走（当前仓库范围）
+## 五、第 01–03 章怎么走（当前仓库范围）
 
 ### Day 1 — 先看一次调用（ch01）
 ```bash
@@ -142,6 +142,15 @@ AGENT_BASE_URL=https://open.bigmodel.cn/api/paas/v4
 AGENT_MODEL_NAME=glm-4.7
 ```
 再跑 `make run`，观察真实模型是否按同样协议调工具、Loop 是否照样收敛。**协议和 Loop 不变，只换了大脑**——这是前两章最重要的体会。
+
+### Day 8 — 提示词层长什么样（ch03）
+读 `kernel/prompt.py` 的 `build_system_prompt()`：角色 / 工作方式 / 边界 / 输出四段是怎么拼成一段 Markdown 文本的。注意 `enumerate(workflow, 1)` 从 1 编号、`*(...)` 把生成器展开进列表——两个 Java 里没有的写法。对照教案 `03-提示词层.md` 3.2 节的模板，找出四段分别落在哪几行。
+
+### Day 9 — 静态放前、动态放后（ch03）
+读 `PromptLayer.build_messages()`：为什么返回 `[system, ...examples, user]` 这个顺序？为什么每次造新列表而不复用？跑 `tests/test_ch03.py`，看 `test_build_messages_static_first_dynamic_last` 和 `test_build_messages_returns_fresh_list` 怎么把这两条钉死。再读 `tool_use_example_prompt()`，理解少样本示例为什么要覆盖完整工具往返。
+
+### Day 10 — 提示词层接入 Loop（ch03）
+读 `AgentLoop.run()` 开头那段三元表达式：配了 `prompt` 就从 `[system, 示例, user]` 起跑，没配就退回裸 `[user]`——这就是第 02 章行为不被破坏的原因。对照 `test_loop_with_prompt_puts_system_first` 和 `test_loop_without_prompt_keeps_ch02_behavior` 两条测试，体会"加一层但不推翻不变量"。最后读教案 3.1 节，说清 Prompt Engineering 与 Context Engineering 的层级关系。
 
 ---
 

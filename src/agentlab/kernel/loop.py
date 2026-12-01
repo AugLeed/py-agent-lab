@@ -23,6 +23,7 @@ from datetime import datetime
 from typing import Any
 
 from agentlab.kernel.model import ChatModel
+from agentlab.kernel.prompt import PromptLayer
 from agentlab.kernel.protocol import Message, ToolCall
 
 # 函数是一等公民：类型别名让"工具处理器"这个签名有名字，便于注解和复用。
@@ -134,12 +135,15 @@ class AgentLoop:
         tools:     可用的工具注册表
         max_steps: 步数上限，只是防失控的保险丝，不是正常终止条件
         on_event:  事件回调；None 表示没人订阅，_emit 会变成空操作
+        prompt:    第 03 章加的行为边界层；None 表示不注入 system/示例，
+                   历史从裸 user 消息开始（保持第 02 章的行为）
     """
 
     model: ChatModel
     tools: ToolRegistry
     max_steps: int = 8
     on_event: EventHook | None = None
+    prompt: PromptLayer | None = None
 
     def _emit(self, event: str, **payload: Any) -> None:
         """发一个事件给订阅者（如果有）。
@@ -163,8 +167,14 @@ class AgentLoop:
         五步骨架（对应教案 2.2 的 Observe → Think → Act → Observe → Deliver）：
             构造初始历史 → 问模型 → 模型消息入史 → 执行工具并回填观察 → 收敛判定
         """
-        # 历史从一条 user 消息开始；后面只会 append，绝不回头改写。
-        history: list[Message] = [Message("user", goal)]
+        # 起点：配了提示词层就从 [system, ...examples, user] 开始（第 03 章），
+        # 没配就退回裸 [user]（第 02 章行为）。后面只会 append，绝不回头改写——
+        # system 与示例一旦入史就固定，正是"静态放前、动态放后"的落点。
+        history: list[Message] = (
+            self.prompt.build_messages(goal)
+            if self.prompt is not None
+            else [Message("user", goal)]
+        )
 
         # range(1, max_steps+1) 生成 1..max_steps
         # Java 等价：for (int step = 1; step <= max_steps; step++)
