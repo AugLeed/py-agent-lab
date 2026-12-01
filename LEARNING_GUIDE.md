@@ -2,7 +2,7 @@
 
 > 这份文档是"怎么学"的说明书。代码是练手材料，`toyharness/docs/md/` 是教材。
 >
-> **仓库当前只保留第 01 章的代码**（协议 + 模型 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
+> **仓库当前保留第 01–02 章的代码**（协议 + 模型 + Agent Loop + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
 
 ---
 
@@ -86,7 +86,7 @@
 | 章 | 教案 (`toyharness/docs/md/`) | 本项目代码 | Python 知识点 | 验收标准 |
 |---|---|---|---|---|
 | 01 ✅ | `01-对接LLM.md` | ✅ `kernel/protocol.py`、`kernel/model.py`、`framework/*` | dataclass、typing、ABC、httpx、pydantic | 能手写请求/响应协议，Mock 与真模型可切换 |
-| 02 | `02-最小AgentLoop.md` | 待加回 `kernel/loop.py` | 列表 append、for 循环、回调参数 | 能解释三个不变量，能给 Loop 加事件日志 |
+| 02 ✅ | `02-最小AgentLoop.md` | ✅ `kernel/loop.py`（含工具分派、事件、保险丝） | 列表 append、for 循环、回调参数、函数作参数 | 能解释三个不变量，能给 Loop 加事件日志 |
 | 03 | `03-提示词层.md` | 待加回 `kernel/prompt.py` | 多行字符串、常量、分层组织 | 能说清"工具清单不写进 system prompt" |
 | 04 | `04-工具层.md` | 待加回 `kernel/tool.py` | 函数作参数、dict、ast、异常处理 | 能自己加一个工具，模型自动调用 |
 | 05 | `05-上下文设计.md` | 待建 `kernel/context.py` | token 计数、字符串拼接、缓存前缀 | 能统计一次调用各部分的 token 占比 |
@@ -109,35 +109,39 @@
 
 ---
 
-## 五、第 01 章怎么走（当前仓库范围）
+## 五、第 01–02 章怎么走（当前仓库范围）
 
-### Day 1 — 让它跑起来
+### Day 1 — 先看一次调用（ch01）
 ```bash
 cd py-agent-lab
 make init
 make run
 ```
-看输出里的请求 `messages` 和响应 `ChatResponse`。对照 `kernel/protocol.py` 的三个 dataclass，把"一次 chat 调用"的数据流在纸上画一遍。然后换几个问题：`make ask Q="现在几点？"`。
+看输出里每一步的 `finish_reason` 与 `tool_calls`。对照 `kernel/protocol.py` 的三个 dataclass，把"一次 chat 调用"的数据流在纸上画一遍。
 
-### Day 2 — 拆开看协议
+### Day 2 — 拆开看协议（ch01）
 读 `kernel/protocol.py`，注意 `Message` 的 `tool_calls` 为什么用 `field(default_factory=list)`。读 `kernel/model.py` 的 `MockChatModel`，看它如何根据关键词返回工具调用协议（`finish_reason="tool_calls"`）。
 
-### Day 3 — 手写请求体
+### Day 3 — 手写请求体（ch01）
 读 `OpenAiChatModel._to_dict()`，理解一条 `Message` 怎么变成 OpenAI 协议的 JSON（尤其 `tool_calls` 里的 `function.arguments` 要 `json.dumps`）。给 `tests/test_ch01.py` 加一条断言。
 
-### Day 4 — 读教案 + 对照框架
+### Day 4 — 读教案 + 对照框架（ch01）
 读 toyharness 的 `01-对接LLM.md`。然后看 `framework/pydantic_model.py` 和 `framework/openai_sdk_model.py`，回答一个问题：**框架替我省了哪几行代码，又多引入了什么概念？**
 
-### Day 5 — 换真模型（可选）
+### Day 5 — 循环转起来（ch02）
+读 `kernel/loop.py` 的 `AgentLoop.run()`，把 `make run` 的输出对照五步：构造 user 消息 → 问模型 → append 模型消息 → 执行工具并 append `role="tool"` 观察 → 模型停则收敛。然后读教案 `02-最小AgentLoop.md`，把三个不变量抄一遍。
+
+### Day 6 — 拆开 Loop（ch02）
+看 `ToolRegistry.dispatch()`：未知工具和抛异常为什么都变成字符串？看 `on_event` 回调和 `tests/test_ch02.py` 的 `ScriptedModel`：怎么不联网就测出两轮历史长度 `[1, 3]`？**自己加一个事件类型**，在 `demo.py` 的 `log()` 里打印出来。
+
+### Day 7 — 换真模型（可选）
 根目录建 `.env`（参考 `.env.example`）：
 ```text
 AGENT_API_KEY=sk-xxxx
 AGENT_BASE_URL=https://open.bigmodel.cn/api/paas/v4
 AGENT_MODEL_NAME=glm-4.7
 ```
-再跑 `make run`，观察真实模型返回的 `ChatResponse` 是否和 Mock 同构。**协议不变，只换了大脑**——这是本章最重要的体会。
-
-> 学完第 01 章、确认能自己讲清协议之后，再进入第 02 章：把 `loop.py` 加回 `kernel/`，开始学 Agent Loop。
+再跑 `make run`，观察真实模型是否按同样协议调工具、Loop 是否照样收敛。**协议和 Loop 不变，只换了大脑**——这是前两章最重要的体会。
 
 ---
 
@@ -152,7 +156,7 @@ AGENT_MODEL_NAME=glm-4.7
 7. **导入路径**：必须用 `uv run` 或激活 `.venv`，否则 `import agentlab` 找不到（这是 `src` layout 的正常现象）。
 8. **闭包晚绑定**：循环里创建 lambda 引用循环变量，会全指向最后一个值。用默认参数绑定。
 9. **别全局 pip install**：所有依赖都进 `pyproject.toml`，用 `uv add xxx`。
-10. **异常要兜在边界**：调用外部服务（模型、工具）失败时，要在边界把异常转成结构化结果或可见日志，不能让它无声地炸掉整个流程。这一条在第 04 章加回工具层时会有具体代码。
+10. **异常要兜在边界**：调用外部服务（模型、工具）失败时，要在边界把异常转成结构化结果或可见日志，不能让它无声地炸掉整个流程。`ToolRegistry.dispatch()` 就是现状——第 04 章加回工具层时会进一步展开。
 
 ---
 
@@ -164,4 +168,4 @@ AGENT_MODEL_NAME=glm-4.7
 2. 模型返回 `finish_reason="tool_calls"` 时，Loop 接下来做哪三步？
 3. 为什么工具执行的异常要转成字符串，而不是直接抛给调用方？
 
-答案都在 `kernel/loop.py` 和 `kernel/tool.py` 里。
+前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `loop.py` 的 `dispatch()` 里有完整实现，第 04 章加回 `kernel/tool.py` 后会更细。
