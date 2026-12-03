@@ -2,14 +2,14 @@
 
 > 每完成一章，把状态改成 `[x]`，并在笔记栏写一句你自己总结的话。
 > 教案在 `../toyharness/docs/md/`，Python 代码在 `../src/agentlab/`。
-> **当前仓库保留第 01–03 章的代码**；学到哪一章，就把那一章的代码加回来。
+> **当前仓库保留第 01–04 章的代码**；学到哪一章，就把那一章的代码加回来。
 
 | 章 | 练习任务 | 状态 | 我的笔记 |
 |---|---|---|---|
 | 01 对接 LLM | 手写 Message/ToolCall/ChatResponse；对比 pydantic 版；切换真模型 | [x] | 已实现 kernel/protocol.py + model.py |
 | 02 最小 Agent Loop | 给 Loop 加一个 `on_event` 日志；说出三个不变量 | [x] | 已实现 kernel/loop.py + test_ch02.py |
 | 03 提示词层 | 改 `default_prompt()` 的四段内容；把 `tool_use_example_prompt()` 注入 Loop 观察行为 | [x] | 已实现 kernel/prompt.py + test_ch03.py |
-| 04 工具层 | 新增一个工具并让模型自动调用 | [ ] | 待学：加回 kernel/tool.py |
+| 04 工具层 | 给 `build_file_registry()` 加一个带 enum 参数的工具；给 `calculator` 加一个新校验 | [x] | 已实现 kernel/tool.py（strict schema + 校验 + 自愈）+ test_ch04.py |
 | 05 上下文设计 | 建 `kernel/context.py`，统计各部分 token 占比 | [ ] | |
 | 06 会话记忆 | 建 `kernel/memory.py`，历史落盘 JSON | [ ] | |
 | 07 上下文管理三原语 | 建 `kernel/compaction.py`，实现阈值压缩 | [ ] | |

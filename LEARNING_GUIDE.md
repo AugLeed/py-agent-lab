@@ -2,7 +2,7 @@
 
 > 这份文档是"怎么学"的说明书。代码是练手材料，`toyharness/docs/md/` 是教材。
 >
-> **仓库当前保留第 01–03 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
+> **仓库当前保留第 01–04 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
 
 ---
 
@@ -88,7 +88,7 @@
 | 01 ✅ | `01-对接LLM.md` | ✅ `kernel/protocol.py`、`kernel/model.py`、`framework/*` | dataclass、typing、ABC、httpx、pydantic | 能手写请求/响应协议，Mock 与真模型可切换 |
 | 02 ✅ | `02-最小AgentLoop.md` | ✅ `kernel/loop.py`（含工具分派、事件、保险丝） | 列表 append、for 循环、回调参数、函数作参数 | 能解释三个不变量，能给 Loop 加事件日志 |
 | 03 ✅ | `03-提示词层.md` | ✅ `kernel/prompt.py`（四段 system + few-shot，接入 Loop） | 多行字符串、f-string、生成器展开、tuple 不可变、闭包 | 能说清"静态放前动态放后"和"工具清单不写进 system prompt" |
-| 04 | `04-工具层.md` | 待加回 `kernel/tool.py` | 函数作参数、dict、ast、异常处理 | 能自己加一个工具，模型自动调用 |
+| 04 ✅ | `04-工具层.md` | ✅ `kernel/tool.py`（严格 schema + 参数校验 + 错误自愈 + 边界处理；`loop.py` re-export 保持兼容） | JSON Schema、dict 查表、** 展开、Path、enum、类型判断陷阱 | 能解释 additionalProperties/enum 的作用，能加一个带校验的工具 |
 | 05 | `05-上下文设计.md` | 待建 `kernel/context.py` | token 计数、字符串拼接、缓存前缀 | 能统计一次调用各部分的 token 占比 |
 | 06 | `06-会话记忆.md` | 待建 `kernel/memory.py` | pathlib、JSON 读写、datetime | 重启进程后历史不丢 |
 | 07 | `07-上下文管理三原语.md` | 待建 `kernel/compaction.py` | 阈值算法、摘要 prompt | 超阈值自动压缩，历史仍单向生长 |
@@ -109,7 +109,7 @@
 
 ---
 
-## 五、第 01–03 章怎么走（当前仓库范围）
+## 五、第 01–04 章怎么走（当前仓库范围）
 
 ### Day 1 — 先看一次调用（ch01）
 ```bash
@@ -152,6 +152,15 @@ AGENT_MODEL_NAME=glm-4.7
 ### Day 10 — 提示词层接入 Loop（ch03）
 读 `AgentLoop.run()` 开头那段三元表达式：配了 `prompt` 就从 `[system, 示例, user]` 起跑，没配就退回裸 `[user]`——这就是第 02 章行为不被破坏的原因。对照 `test_loop_with_prompt_puts_system_first` 和 `test_loop_without_prompt_keeps_ch02_behavior` 两条测试，体会"加一层但不推翻不变量"。最后读教案 3.1 节，说清 Prompt Engineering 与 Context Engineering 的层级关系。
 
+### Day 11 — 工具定义工程（ch04）
+读 `kernel/tool.py` 的 `ToolSpec.as_schema()`：为什么 `strict=True` 时自动加 `additionalProperties: False`？再看 `build_support_registry()` 里退款工具的描述——"仅当用户明确要求退款且已确认订单号时调用"就是在落实教案 4.1.2 的"写清何时用/何时不用"。跑 `make run`，看演示里打印的严格 schema。
+
+### Day 12 — 参数校验与错误自愈（ch04）
+读 `ToolRegistry._validate()`：它按 JSON Schema 检查四类错误（缺字段、多字段、类型错、枚举错），每类都返回 `ok=false` 的结构化观察。特别注意 `bool` 是 `int` 子类的陷阱——`integer` 校验必须显式排除 `True/False`。对照 `tests/test_ch04.py` 的四条校验测试，自己给 `calculator` 加一个新校验规则。
+
+### Day 13 — 边界处理与向后兼容（ch04）
+读 `safe_read_file()`：截断长度 + `truncated` 标记 + 不存在时返回可操作错误，这三点就是教案 4.4 的"边界处理 + 错误自愈"。再看 `loop.py` 顶部那组 re-export——工具层搬走了，但 `from agentlab.kernel.loop import ToolRegistry` 依然能用，这就是"分层但不破坏调用方"。最后读教案 4.3 的 ACI 五原则，回答：为什么工具描述要写"何时不用"？
+
 ---
 
 ## 六、Java 老手最容易踩的 Python 坑
@@ -165,7 +174,7 @@ AGENT_MODEL_NAME=glm-4.7
 7. **导入路径**：必须用 `uv run` 或激活 `.venv`，否则 `import agentlab` 找不到（这是 `src` layout 的正常现象）。
 8. **闭包晚绑定**：循环里创建 lambda 引用循环变量，会全指向最后一个值。用默认参数绑定。
 9. **别全局 pip install**：所有依赖都进 `pyproject.toml`，用 `uv add xxx`。
-10. **异常要兜在边界**：调用外部服务（模型、工具）失败时，要在边界把异常转成结构化结果或可见日志，不能让它无声地炸掉整个流程。`ToolRegistry.dispatch()` 就是现状——第 04 章加回工具层时会进一步展开。
+10. **异常要兜在边界**：调用外部服务（模型、工具）失败时，要在边界把异常转成结构化结果或可见日志，不能让它无声地炸掉整个流程。`ToolRegistry.dispatch()` 和 `safe_read_file()` 都是这个模式的实例。
 
 ---
 
@@ -177,4 +186,4 @@ AGENT_MODEL_NAME=glm-4.7
 2. 模型返回 `finish_reason="tool_calls"` 时，Loop 接下来做哪三步？
 3. 为什么工具执行的异常要转成字符串，而不是直接抛给调用方？
 
-前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `loop.py` 的 `dispatch()` 里有完整实现，第 04 章加回 `kernel/tool.py` 后会更细。
+前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。
