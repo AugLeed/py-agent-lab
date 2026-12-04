@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from agentlab.kernel.context import (
+    ContextWindow,
+    analyze_context,
+    audit_prefix,
+    split_prefix_suffix,
+)
 from agentlab.kernel.loop import AgentLoop
 from agentlab.kernel.model import ChatModel, model_from_env
 from agentlab.kernel.prompt import PromptLayer, default_prompt
@@ -22,6 +28,7 @@ def chat(
     verbose: bool = True,
     prompt: PromptLayer | None = None,
     tools: ToolRegistry | None = None,
+    context: ContextWindow | None = None,
 ) -> str:
     """跑一轮完整对话，把 Loop 的每一次转动打印出来。
 
@@ -31,6 +38,7 @@ def chat(
         verbose:  是否打印每轮事件
         prompt:   提示词层；默认给一个，传 None 可对照"无 system"的行为
         tools:    工具注册表；默认用第 02 章的两个工具，可换成 ch04 的新工具集
+        context:  上下文窗口；None 表示不裁剪（前四章行为），配了则每轮派生视图
     返回：
         最终回答字符串
     """
@@ -50,9 +58,18 @@ def chat(
             print(f"       → 工具 {payload['name']}：观察 = {payload['observation']}")
         elif event == "max_steps":
             print(f"       → 触发保险丝：{payload['steps']} 步上限")
+        elif event == "context_prepared":
+            print(
+                f"       → 上下文视图：清除 {payload['cleared']} 条旧结果，"
+                f"压缩 {payload['compacted']} 条，"
+                f"token {payload['original_tokens']} → {payload['view_tokens']}"
+            )
 
-    # 把提示词层与工具层注入 Loop：system + 示例会在 run() 里排到历史最前面。
-    loop = AgentLoop(model=model, tools=tools, on_event=log, prompt=prompt)
+    # 把提示词层、工具层、上下文层注入 Loop：
+    # system + 示例在 run() 里排到历史最前面；context 每轮发模型前派生裁剪视图。
+    loop = AgentLoop(
+        model=model, tools=tools, on_event=log, prompt=prompt, context=context
+    )
     if verbose:
         print(f"模型: {type(model).__name__}")
         print(f"问题: {question}")
@@ -127,17 +144,69 @@ def show_file_tool() -> None:
     print(f"\n已注册工具（命名空间）：{files.names()}")
 
 
+def show_context_engineering() -> None:
+    """展示第 05 章的上下文工程：构成统计 + Clearing + 缓存切分 + 前缀审计。
+
+    不调用模型，直接演示上下文层的四个关键能力，让"有限资源"看得见：
+        1. 一次请求的上下文被拆成五类，各自 token 占比
+        2. Tool Clearing 把旧工具结果换成占位，原文还在 history 里（可重算）
+        3. 稳定前缀 / 可变后缀的切分点（缓存断点）
+        4. prefix_mismatch 审计能抓到"改写早期历史"
+    """
+    from agentlab.kernel.protocol import Message, ToolCall
+
+    print("\n" + "=" * 60)
+    print("上下文工程：有限资源与四把手术刀（第 05 章）")
+    print("=" * 60)
+
+    # 造一段"膨胀"的历史：3 轮工具往返，每轮结果都很长。
+    history = [
+        Message("system", "你是一个助手，回答要简洁。"),
+    ]
+    for i in range(3):
+        history.append(Message("user", f"第 {i + 1} 个问题"))
+        history.append(
+            Message("assistant", "", tool_calls=[ToolCall(f"c{i}", "get_time", {})])
+        )
+        history.append(Message("tool", f"工具结果 {i + 1}：" + "数据" * 100, tool_call_id=f"c{i}"))
+
+    # 1) 五类构成统计
+    breakdown = analyze_context(history, [{"type": "function", "name": "get_time"}])
+    print("\n[1] 上下文构成（估算 token）：")
+    for name, value in breakdown.ratios().items():
+        print(f"    {name:<9} {value:>6.1%}")
+    print(f"    合计 {breakdown.total} tokens —— 注意 history 往往是大头")
+
+    # 2) Tool Clearing
+    window = ContextWindow(keep_recent=1)
+    view = window.prepare(history)
+    print(f"\n[2] Tool Clearing：清掉 {view.cleared} 条旧结果，"
+          f"token {view.original_tokens} → {view.view_tokens}，"
+          f"省 {view.saved_tokens}")
+    print(f"    原 history 仍是 {len(history)} 条（单向生长，没被改）")
+
+    # 3) 缓存前缀切分
+    prefix, suffix = split_prefix_suffix(history, prefix_len=1)
+    print(f"\n[3] 缓存切分：稳定前缀 {len(prefix)} 条（system）+ "
+          f"可变后缀 {len(suffix)} 条；断点之后每轮都变")
+
+    # 4) 前缀审计
+    print(f"\n[4] prefix 审计：干净响应 → {audit_prefix([{'type': 'normal'}])}；"
+          f"改写前缀 → {audit_prefix([{'type': 'prefix_mismatch'}])}")
+
+
 def run_demo() -> None:
-    """内置演示：Loop 推理 + 工具工程展示。"""
+    """内置演示：Loop 推理 + 工具工程 + 上下文工程展示。"""
     model = model_from_env()
     print("=" * 60)
-    print("py-agent-lab · 第 04 章 工具层 + 提示词层 + 最小 Agent Loop（Mock 模式）")
+    print("py-agent-lab · 第 05 章 上下文 + 工具层 + 提示词层 + 最小 Agent Loop（Mock）")
     print("=" * 60)
-    chat(model, "现在几点？")
+    chat(model, "现在几点？", context=ContextWindow(keep_recent=1))
     print("\n" + "-" * 60)
     chat(model, "计算 (1+2)*3")
     show_tool_engineering()
     show_file_tool()
+    show_context_engineering()
 
 
 if __name__ == "__main__":

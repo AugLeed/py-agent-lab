@@ -2,7 +2,7 @@
 
 > 这份文档是"怎么学"的说明书。代码是练手材料，`toyharness/docs/md/` 是教材。
 >
-> **仓库当前保留第 01–04 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
+> **仓库当前保留第 01–05 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 上下文层 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
 
 ---
 
@@ -89,7 +89,7 @@
 | 02 ✅ | `02-最小AgentLoop.md` | ✅ `kernel/loop.py`（含工具分派、事件、保险丝） | 列表 append、for 循环、回调参数、函数作参数 | 能解释三个不变量，能给 Loop 加事件日志 |
 | 03 ✅ | `03-提示词层.md` | ✅ `kernel/prompt.py`（四段 system + few-shot，接入 Loop） | 多行字符串、f-string、生成器展开、tuple 不可变、闭包 | 能说清"静态放前动态放后"和"工具清单不写进 system prompt" |
 | 04 ✅ | `04-工具层.md` | ✅ `kernel/tool.py`（严格 schema + 参数校验 + 错误自愈 + 边界处理；`loop.py` re-export 保持兼容） | JSON Schema、dict 查表、** 展开、Path、enum、类型判断陷阱 | 能解释 additionalProperties/enum 的作用，能加一个带校验的工具 |
-| 05 | `05-上下文设计.md` | 待建 `kernel/context.py` | token 计数、字符串拼接、缓存前缀 | 能统计一次调用各部分的 token 占比 |
+| 05 | `05-上下文设计.md` | `kernel/context.py` | 字符串处理、dataclasses.replace、切片、Sequence | 能统计五类 token 占比，说清"裁剪视图但不改历史" |
 | 06 | `06-会话记忆.md` | 待建 `kernel/memory.py` | pathlib、JSON 读写、datetime | 重启进程后历史不丢 |
 | 07 | `07-上下文管理三原语.md` | 待建 `kernel/compaction.py` | 阈值算法、摘要 prompt | 超阈值自动压缩，历史仍单向生长 |
 | 08 | `08-MCP.md` | 待建 `kernel/mcp.py` | subprocess、JSON-RPC、stdio | 能连一个 stdio MCP server 并列出工具 |
@@ -109,7 +109,7 @@
 
 ---
 
-## 五、第 01–04 章怎么走（当前仓库范围）
+## 五、第 01–05 章怎么走（当前仓库范围）
 
 ### Day 1 — 先看一次调用（ch01）
 ```bash
@@ -160,6 +160,15 @@ AGENT_MODEL_NAME=glm-4.7
 
 ### Day 13 — 边界处理与向后兼容（ch04）
 读 `safe_read_file()`：截断长度 + `truncated` 标记 + 不存在时返回可操作错误，这三点就是教案 4.4 的"边界处理 + 错误自愈"。再看 `loop.py` 顶部那组 re-export——工具层搬走了，但 `from agentlab.kernel.loop import ToolRegistry` 依然能用，这就是"分层但不破坏调用方"。最后读教案 4.3 的 ACI 五原则，回答：为什么工具描述要写"何时不用"？
+
+### Day 14 — 看清窗口里有什么（ch05）
+读教案 5.1 / 5.2：Context Rot、Attention Budget、五类上下文。然后读 `kernel/context.py` 的 `estimate_tokens()` 与 `analyze_context()`——前者用"中文一字一 token、英文四字符一 token"的启发式，后者把一次请求拆成 System/Tools/Examples/History/External。跑 `make run` 末尾的上下文展示，看 history 占比往往最高。**关键体会**：优化的第一步是看清楚，不是凭感觉塞。
+
+### Day 15 — 两把手术刀（ch05）
+读 `clear_tool_results()` 与 `compact()`：Clearing 把旧 tool 结果换成占位文本但保留 `tool_call_id`，Compaction 把中段蒸馏成一条 system 摘要。两份代码都用 `dataclasses.replace` 造新 Message，**从不原地改历史**——对照 `test_clear_does_not_mutate_original_history` 体会为什么这条是铁律。思考：教案 5.8.5 说 Clearing 零推理成本、Compaction 要花一次 LLM 调用，什么时候该用哪个？
+
+### Day 16 — 保住前缀 + 接入 Loop（ch05）
+读 `split_prefix_suffix()` 与 `audit_prefix()`：前者切出稳定前缀/可变后缀（缓存断点的位置），后者抓 `prefix_mismatch`。再看 `loop.py` 的 `run()`：每轮发模型前调 `context.prepare()` 派生视图，但 history 仍只 append。对照 `test_loop_without_context_keeps_ch02_behavior`——**加一层优化，旧行为一行没破**。最后读教案 5.6，回答：为什么改写早期历史会毁缓存又丢推理？
 
 ---
 

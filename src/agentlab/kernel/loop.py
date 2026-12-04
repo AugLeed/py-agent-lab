@@ -14,6 +14,9 @@ model 与 tools 通过构造参数注入（策略模式），on_event 是观察�
 
 第 04 章变化：工具层（ToolSpec / ToolRegistry / 工具函数）已独立到 tool.py，
 本文件只保留 Loop 骨架。为兼容第 02/03 章的 import，下面 re-export 了那些名字。
+
+第 05 章变化：新增可选 context 字段。每轮发模型前用它派生裁剪视图（清旧工具
+结果 / 可选压缩），但 history 本体仍只 append——三个不变量一个都没破。
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from agentlab.kernel.context import ContextWindow
 from agentlab.kernel.model import ChatModel
 from agentlab.kernel.prompt import PromptLayer
 from agentlab.kernel.protocol import Message
@@ -68,6 +72,9 @@ class AgentLoop:
         on_event:  事件回调；None 表示没人订阅，_emit 会变成空操作
         prompt:    第 03 章加的行为边界层；None 表示不注入 system/示例，
                    历史从裸 user 消息开始（保持第 02 章的行为）
+        context:   第 05 章加的上下文窗口；None 表示发给模型的就是原 history
+                   （保持前四章行为）。配了以后每轮发模型前先 prepare() 出裁剪视图，
+                   但 history 本身仍只 append、单向生长。
     """
 
     model: ChatModel
@@ -75,6 +82,7 @@ class AgentLoop:
     max_steps: int = 8
     on_event: EventHook | None = None
     prompt: PromptLayer | None = None
+    context: ContextWindow | None = None
 
     def _emit(self, event: str, **payload: Any) -> None:
         """发一个事件给订阅者（如果有）。
@@ -110,13 +118,33 @@ class AgentLoop:
             else [Message("user", goal)]
         )
 
+        # 第 05 章：system + 示例是"静态前缀"，算出来给 ContextWindow 保护，
+        # 压缩时不许动它们（教案 5.5 的精确前缀纪律）。没配 prompt 时是 0。
+        protected_prefix = (
+            len(self.prompt.build_messages("")) - 1 if self.prompt is not None else 0
+        )
+
         # range(1, max_steps+1) 生成 1..max_steps
         # Java 等价：for (int step = 1; step <= max_steps; step++)
         for step in range(1, self.max_steps + 1):
-            # 1) 推理：把完整历史和工具清单一起交给模型。
-            #    历史每轮都整体重发，所以上下文会越滚越大 —— 这是 ch05 要解决的课题。
-            #    schemas() 现在返回 strict schema（additionalProperties:false）。
-            response = self.model.chat(history, self.tools.schemas())
+            # 1) 推理：把历史和工具清单一起交给模型。
+            #    第 05 章变化：配了 context 就先派生一份裁剪视图再发——
+            #    清掉旧工具结果 / 必要时压缩，但 history 本体一个字不改。
+            #    没配 context 时 visible 就是 history 本身，前四章行为原样保留。
+            visible = history  # 默认：没配 context 时发的就是原 history（向后兼容）
+            if self.context is not None:
+                view = self.context.prepare(history, protected_prefix=protected_prefix)
+                visible = view.messages
+                self._emit(
+                    "context_prepared",
+                    step=step,
+                    cleared=view.cleared,
+                    compacted=view.compacted,
+                    original_tokens=view.original_tokens,
+                    view_tokens=view.view_tokens,
+                )
+            # schemas() 返回 strict schema（additionalProperties:false，第 04 章）。
+            response = self.model.chat(visible, self.tools.schemas())
             self._emit(
                 "model_response",
                 step=step,
