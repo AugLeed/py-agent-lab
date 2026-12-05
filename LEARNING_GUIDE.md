@@ -2,7 +2,7 @@
 
 > 这份文档是"怎么学"的说明书。代码是练手材料，`toyharness/docs/md/` 是教材。
 >
-> **仓库当前保留第 01–05 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 上下文层 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
+> **仓库当前保留第 01–06 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 上下文层 + 会话记忆 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
 
 ---
 
@@ -89,8 +89,8 @@
 | 02 ✅ | `02-最小AgentLoop.md` | ✅ `kernel/loop.py`（含工具分派、事件、保险丝） | 列表 append、for 循环、回调参数、函数作参数 | 能解释三个不变量，能给 Loop 加事件日志 |
 | 03 ✅ | `03-提示词层.md` | ✅ `kernel/prompt.py`（四段 system + few-shot，接入 Loop） | 多行字符串、f-string、生成器展开、tuple 不可变、闭包 | 能说清"静态放前动态放后"和"工具清单不写进 system prompt" |
 | 04 ✅ | `04-工具层.md` | ✅ `kernel/tool.py`（严格 schema + 参数校验 + 错误自愈 + 边界处理；`loop.py` re-export 保持兼容） | JSON Schema、dict 查表、** 展开、Path、enum、类型判断陷阱 | 能解释 additionalProperties/enum 的作用，能加一个带校验的工具 |
-| 05 | `05-上下文设计.md` | `kernel/context.py` | 字符串处理、dataclasses.replace、切片、Sequence | 能统计五类 token 占比，说清"裁剪视图但不改历史" |
-| 06 | `06-会话记忆.md` | 待建 `kernel/memory.py` | pathlib、JSON 读写、datetime | 重启进程后历史不丢 |
+| 05 ✅ | `05-上下文设计.md` | ✅ `kernel/context.py`（五类统计 + Clearing + Compaction + 前缀审计 + ContextProvider 协议） | 字符串处理、dataclasses.replace、切片、Sequence、Protocol | 能统计五类 token 占比，说清"裁剪视图但不改历史" |
+| 06 ✅ | `06-会话记忆.md` | ✅ `kernel/memory.py`（Trimming + 摘要 Prompt + 模型摘要 + 折叠 + 里程碑 + JSON 持久化） | Counter、classmethod、pathlib、JSON 读写、UTC 时间戳 | 能说清 Trimming 与 Summarization 的权衡，重启进程后历史不丢 |
 | 07 | `07-上下文管理三原语.md` | 待建 `kernel/compaction.py` | 阈值算法、摘要 prompt | 超阈值自动压缩，历史仍单向生长 |
 | 08 | `08-MCP.md` | 待建 `kernel/mcp.py` | subprocess、JSON-RPC、stdio | 能连一个 stdio MCP server 并列出工具 |
 | 09 | `09-Skills.md` | 待建 `kernel/skills.py` | YAML frontmatter、文件遍历 | 三层渐进式披露生效 |
@@ -109,7 +109,7 @@
 
 ---
 
-## 五、第 01–05 章怎么走（当前仓库范围）
+## 五、第 01–06 章怎么走（当前仓库范围）
 
 ### Day 1 — 先看一次调用（ch01）
 ```bash
@@ -170,6 +170,18 @@ AGENT_MODEL_NAME=glm-4.7
 ### Day 16 — 保住前缀 + 接入 Loop（ch05）
 读 `split_prefix_suffix()` 与 `audit_prefix()`：前者切出稳定前缀/可变后缀（缓存断点的位置），后者抓 `prefix_mismatch`。再看 `loop.py` 的 `run()`：每轮发模型前调 `context.prepare()` 派生视图，但 history 仍只 append。对照 `test_loop_without_context_keeps_ch02_behavior`——**加一层优化，旧行为一行没破**。最后读教案 5.6，回答：为什么改写早期历史会毁缓存又丢推理？
 
+### Day 17 — 为什么要管理会话记忆（ch06）
+读教案 6.1 / 6.2：五大收益、Trimming 的优缺点。然后读 `kernel/memory.py` 的 `trim()`：为什么以 user 消息为轮次边界？为什么 `protected_prefix` 要单独传？对照 `test_trim_keeps_recent_turns_with_full_round`，体会"整轮保留"比"按条数切"安全在哪。
+
+### Day 18 — 摘要 Prompt 的九条原则（ch06）
+读 `build_summary_prompt()`：教案 6.3.5 的九条原则哪些落在 prompt 文本里（用例特定、矛盾检查、时间流、分块、工具洞察、幻觉控制），哪些靠工程手段解决（模型选择、质量评估）。跑 `make run` 末尾的 [2]，看固定章节结构长什么样。再读 `rule_memory_summarizer()`，说清它为什么只能算"占位实现"。
+
+### Day 19 — 模型摘要与折叠游标（ch06）
+读 `LlmSummarizer`：一个 `@dataclass(frozen=True)` 的类怎么实现 `__call__()`，把 `ChatModel` 适配成 `MemorySummarizer`——Java 里就是 Adapter + Strategy 的组合。再看 `MemorySession._fold()` 与 `folded_count`：旧摘要为什么必须一起传？同一批消息为什么不能被摘要两次？对照 `test_context_does_not_summarize_same_messages_twice`。
+
+### Day 20 — 组合策略、协议与持久化（ch06）
+读 `MemorySession.prepare()` 三步：Clearing → 滑窗折叠 → `[前缀, 摘要, 近期原文]` 视图。再看 `context.py` 末尾的 `ContextProvider` 协议和 `loop.py` 的 `context` 字段：`ContextWindow` 与 `MemorySession` 都能注入，Loop 一行没改。最后读 `save_json()` / `load_json()`，跑 `make test` 与 `make run`，回答教案 6.6 的思考题：压缩产物为什么不该改写？
+
 ---
 
 ## 六、Java 老手最容易踩的 Python 坑
@@ -189,10 +201,12 @@ AGENT_MODEL_NAME=glm-4.7
 
 ## 七、怎么判断自己学会了
 
-能不看代码回答这三个问题，就说明 ch01-04 过关了：
+能不看代码回答这五个问题，就说明 ch01-06 过关了：
 
 1. 一次 Agent 调用，消息列表里为什么会有 `role="tool"` 这种消息？谁写的？
 2. 模型返回 `finish_reason="tool_calls"` 时，Loop 接下来做哪三步？
 3. 为什么工具执行的异常要转成字符串，而不是直接抛给调用方？
+4. 会话记忆里 `folded_count` 这个游标为什么必须存在？没有它会怎样？
+5. Trimming 和 Summarization 分别在什么场景用？为什么说两者正交、可以组合？
 
-前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。
+前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。

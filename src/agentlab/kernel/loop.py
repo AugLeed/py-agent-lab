@@ -17,6 +17,10 @@ model 与 tools 通过构造参数注入（策略模式），on_event 是观察�
 
 第 05 章变化：新增可选 context 字段。每轮发模型前用它派生裁剪视图（清旧工具
 结果 / 可选压缩），但 history 本体仍只 append——三个不变量一个都没破。
+
+第 06 章变化：context 字段的类型从具体类放宽成 ContextProvider 协议。
+第 05 章的无状态 ContextWindow 与第 06 章的有状态 MemorySession 都能直接注入，
+Loop 骨架一行没改——这就是"面向接口编程"的收益。
 """
 
 from __future__ import annotations
@@ -25,7 +29,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from agentlab.kernel.context import ContextWindow
+from agentlab.kernel.context import ContextProvider
 from agentlab.kernel.model import ChatModel
 from agentlab.kernel.prompt import PromptLayer
 from agentlab.kernel.protocol import Message
@@ -72,9 +76,10 @@ class AgentLoop:
         on_event:  事件回调；None 表示没人订阅，_emit 会变成空操作
         prompt:    第 03 章加的行为边界层；None 表示不注入 system/示例，
                    历史从裸 user 消息开始（保持第 02 章的行为）
-        context:   第 05 章加的上下文窗口；None 表示发给模型的就是原 history
+        context:   第 05 章加的上下文提供者；None 表示发给模型的就是原 history
                    （保持前四章行为）。配了以后每轮发模型前先 prepare() 出裁剪视图，
-                   但 history 本身仍只 append、单向生长。
+                   但 history 本身仍只 append、单向生长。第 06 章起类型是协议，
+                   ContextWindow（无状态视图）与 MemorySession（有状态记忆）都能传。
     """
 
     model: ChatModel
@@ -82,7 +87,7 @@ class AgentLoop:
     max_steps: int = 8
     on_event: EventHook | None = None
     prompt: PromptLayer | None = None
-    context: ContextWindow | None = None
+    context: ContextProvider | None = None
 
     def _emit(self, event: str, **payload: Any) -> None:
         """发一个事件给订阅者（如果有）。

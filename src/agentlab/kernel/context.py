@@ -33,6 +33,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from typing import Protocol, runtime_checkable
 
 from agentlab.kernel.protocol import Message
 
@@ -82,9 +83,17 @@ def _message_tokens(message: Message) -> int:
     return total
 
 
-def _messages_tokens(messages: Sequence[Message]) -> int:
-    """估算一组消息的总 token。列表推导式 + sum ≈ Java Stream.mapToInt().sum()。"""
+def messages_tokens(messages: Sequence[Message]) -> int:
+    """估算一组消息的总 token。列表推导式 + sum ≈ Java Stream.mapToInt().sum()。
+
+    第 06 章把它从私有改成公开：会话记忆层也要统计"裁剪前后省了多少 token"，
+    直接复用同一个估算器，保证第 05/06 章的数字口径一致。
+    """
     return sum(_message_tokens(m) for m in messages)
+
+
+# 兼容别名：第 05 章教学笔记里出现过 _messages_tokens 这个名字，保留不破。
+_messages_tokens = messages_tokens
 
 
 @dataclass(frozen=True)
@@ -155,8 +164,8 @@ def analyze_context(
     system = sum(_message_tokens(m) for m in history if m.role == "system")
     rest = sum(_message_tokens(m) for m in history if m.role != "system")
     tools_tokens = estimate_tokens(json.dumps(list(tools), ensure_ascii=False))
-    examples_tokens = _messages_tokens(examples)
-    external_tokens = _messages_tokens(external)
+    examples_tokens = messages_tokens(examples)
+    external_tokens = messages_tokens(external)
     total = system + rest + tools_tokens + examples_tokens + external_tokens
     return ContextBreakdown(
         system=system,
@@ -314,7 +323,7 @@ class ContextWindow:
         零推理成本、Compaction 要花一次 LLM 调用；教学演示优先零成本路径，
         压缩留到第 07 章配合真实摘要指令展开。
         """
-        original_tokens = _messages_tokens(history)
+        original_tokens = messages_tokens(history)
 
         # 第一步：Tool Clearing —— 只换旧 tool 结果的 content，协议结构不变。
         view, cleared = clear_tool_results(history, keep_recent=self.keep_recent)
@@ -335,7 +344,7 @@ class ContextWindow:
             cleared=cleared,
             compacted=compacted,
             original_tokens=original_tokens,
-            view_tokens=_messages_tokens(view),
+            view_tokens=messages_tokens(view),
         )
 
 
@@ -363,6 +372,24 @@ class ContextView:
     def saved_tokens(self) -> int:
         """省下多少 token（裁剪前 - 裁剪后）。"""
         return self.original_tokens - self.view_tokens
+
+
+@runtime_checkable
+class ContextProvider(Protocol):
+    """上下文提供者协议：任何能 prepare() 出 ContextView 的对象都能插进 Loop。
+
+    这是 Python 版的 Java interface，但不要求显式 implements —— 只要方法签名对得上
+    就算实现（鸭子类型 / structural typing）。加 @runtime_checkable 后可以用
+    isinstance(x, ContextProvider) 在运行时检查。
+
+    为什么要它：AgentLoop 的 context 字段原本写死 ContextWindow 类型。第 06 章的
+    MemorySession 也有同形状的 prepare()，改成接受这个协议后，两者可以互换，
+    Loop 一行都不用改——这就是"面向接口编程"在 Python 里的落地。
+    """
+
+    def prepare(
+        self, history: Sequence[Message], *, protected_prefix: int = 0
+    ) -> ContextView: ...
 
 
 def split_prefix_suffix(

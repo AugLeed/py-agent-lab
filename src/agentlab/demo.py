@@ -1,7 +1,12 @@
-"""第 04 章演示：严格 schema + 校验自愈的工具层，驱动完整 Agent Loop。不需要 API Key。"""
+"""第 06 章演示：会话记忆 + 上下文 + 工具层 + 提示词层 + 最小 Agent Loop。
+
+全部用 Mock 模式即可运行，不需要 API Key。
+"""
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
 from typing import Any
 
 from agentlab.kernel.context import (
@@ -11,15 +16,30 @@ from agentlab.kernel.context import (
     split_prefix_suffix,
 )
 from agentlab.kernel.loop import AgentLoop
+from agentlab.kernel.memory import LlmSummarizer, MemorySession, build_summary_prompt, trim
 from agentlab.kernel.model import ChatModel, model_from_env
 from agentlab.kernel.prompt import PromptLayer, default_prompt
-from agentlab.kernel.protocol import ToolCall
+from agentlab.kernel.protocol import ChatResponse, Message, ToolCall
 from agentlab.kernel.tool import (
     ToolRegistry,
     build_default_registry,
     build_file_registry,
     build_support_registry,
 )
+
+
+class _SummaryModel(ChatModel):
+    """摘要演示专用模型桩：只回一段固定摘要。
+
+    为什么不用 MockChatModel：摘要 prompt 里含"时间线里程碑"等字样，
+    Mock 会误判成用户问时间、发起工具调用，导致 content 为空——
+    这恰好说明"摘要模型要独立配置、不能复用主 Agent 的关键词规则"。
+    """
+
+    def chat(
+        self, messages: list[Message], tools: list[dict[str, Any]] | None = None
+    ) -> ChatResponse:
+        return ChatResponse(Message("assistant", "摘要：根因已定位，下一步写修复计划"))
 
 
 def chat(
@@ -153,8 +173,6 @@ def show_context_engineering() -> None:
         3. 稳定前缀 / 可变后缀的切分点（缓存断点）
         4. prefix_mismatch 审计能抓到"改写早期历史"
     """
-    from agentlab.kernel.protocol import Message, ToolCall
-
     print("\n" + "=" * 60)
     print("上下文工程：有限资源与四把手术刀（第 05 章）")
     print("=" * 60)
@@ -195,11 +213,80 @@ def show_context_engineering() -> None:
           f"改写前缀 → {audit_prefix([{'type': 'prefix_mismatch'}])}")
 
 
+def show_memory_session() -> None:
+    """展示第 06 章会话记忆：裁剪 + 摘要 Prompt + 模型摘要 + 里程碑 + 持久化。
+
+    摘要器默认用规则实现，让"折叠发生了什么"直接可见；模型摘要用 Mock 演示
+    适配器，不额外联网花钱。
+    """
+    print("\n" + "=" * 60)
+    print("会话记忆：Trimming 与 Summarization 的组合（第 06 章）")
+    print("=" * 60)
+
+    # 造 5 轮对话，每轮 user + assistant，方便按"轮"数。
+    turns: list[Message] = []
+    for i in range(5):
+        turns.append(Message("user", f"问题{i}"))
+        turns.append(Message("assistant", f"回答{i}"))
+
+    # 1) 纯 Trimming：按 user 锚点保留最近 2 轮，更早的整轮丢掉。
+    trimmed, dropped = trim(turns, max_turns=2)
+    print(f"\n[1] Trimming：丢掉 {dropped} 条，保留 {[m.content for m in trimmed]}")
+
+    # 2) 摘要 Prompt：教案 6.3.5 的九原则落成一个可注入的模板。
+    prompt = build_summary_prompt(old_summary="旧摘要", fold=turns[:2], use_case="客服")
+    print("\n[2] 摘要 Prompt 前 10 行（固定章节 + 矛盾检查 / 时间流 / UNVERIFIED）：")
+    for line in prompt.splitlines()[:10]:
+        print(f"    {line}")
+
+    # 3) 规则摘要折叠：近期逐字保留，早段折进摘要。
+    session = MemorySession(max_recent=4)
+    for message in turns:
+        session.add(message)
+    view = session.context()
+    print(f"\n[3] 规则摘要折叠：真实历史 {len(session.history)} 条 → 视图 {len(view)} 条")
+    print(f"    摘要首行：{session.summary.splitlines()[0]}")
+    print(f"    近期原文：{[m.content for m in view[1:]]}")
+
+    # 4) 模型摘要：把 ChatModel 适配成 MemorySummarizer（教案 6.3.3）。
+    llm_session = MemorySession(max_recent=2, summarizer=LlmSummarizer(model=_SummaryModel()))
+    for message in turns:
+        llm_session.add(message)
+    llm_session.context()
+    print(f"\n[4] 模型摘要适配器：额外调用 1 次模型 → 摘要 = {llm_session.summary}")
+
+    # 5) 里程碑压缩：阶段结束时把剩余近期消息一次性蒸馏。
+    session.add(Message("user", "根因已确认，写修复计划"))
+    folded = session.fold_milestone("锁定根因")
+    print(f"\n[5] 里程碑压缩：又折了 {folded} 条；摘要末尾 = {session.summary.splitlines()[-1]}")
+
+    # 6) 持久化：临时目录落盘再读回，进程重启后状态不丢（不留在项目里）。
+    with tempfile.TemporaryDirectory() as tmp:
+        path = session.save_json(Path(tmp) / "session.json")
+        restored = MemorySession.load_json(path)
+        same = restored.summary == session.summary and restored.history == session.history
+        print(f"\n[6] 持久化：{path.name} 恢复后 {len(restored.history)} 条，状态一致 = {same}")
+
+    # 7) 作为 context 注入 Loop：MemorySession 与第 05 章 ContextWindow 可互换。
+    events: list[str] = []
+    loop = AgentLoop(
+        model=model_from_env(),
+        tools=build_default_registry(),
+        on_event=lambda event, payload: events.append(event),
+        context=MemorySession(max_recent=3),
+    )
+    answer = loop.run("现在几点？")
+    print(
+        f"\n[7] Loop 接入：context_prepared = {'context_prepared' in events}，"
+        f"回答 = {answer[:30]}"
+    )
+
+
 def run_demo() -> None:
-    """内置演示：Loop 推理 + 工具工程 + 上下文工程展示。"""
+    """内置演示：Loop 推理 + 工具工程 + 上下文工程 + 会话记忆展示。"""
     model = model_from_env()
     print("=" * 60)
-    print("py-agent-lab · 第 05 章 上下文 + 工具层 + 提示词层 + 最小 Agent Loop（Mock）")
+    print("py-agent-lab · 第 06 章 会话记忆 + 上下文 + 工具层 + 提示词层 + 最小 Agent Loop")
     print("=" * 60)
     chat(model, "现在几点？", context=ContextWindow(keep_recent=1))
     print("\n" + "-" * 60)
@@ -207,6 +294,7 @@ def run_demo() -> None:
     show_tool_engineering()
     show_file_tool()
     show_context_engineering()
+    show_memory_session()
 
 
 if __name__ == "__main__":
