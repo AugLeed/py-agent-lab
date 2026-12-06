@@ -1,4 +1,4 @@
-"""第 06 章演示：会话记忆 + 上下文 + 工具层 + 提示词层 + 最小 Agent Loop。
+"""第 07 章演示：三原语整合 + 自主记忆工具 + 会话记忆 + 上下文 + Agent Loop。
 
 全部用 Mock 模式即可运行，不需要 API Key。
 """
@@ -17,7 +17,17 @@ from agentlab.kernel.context import (
 )
 from agentlab.kernel.loop import AgentLoop
 from agentlab.kernel.memory import LlmSummarizer, MemorySession, build_summary_prompt, trim
+from agentlab.kernel.memory_tool import (
+    build_memory_registry,
+    memory_system_prompt,
+)
 from agentlab.kernel.model import ChatModel, model_from_env
+from agentlab.kernel.policy import (
+    ContextPolicy,
+    ContextStats,
+    apply_policy,
+    clear_with_policy,
+)
 from agentlab.kernel.prompt import PromptLayer, default_prompt
 from agentlab.kernel.protocol import ChatResponse, Message, ToolCall
 from agentlab.kernel.tool import (
@@ -282,11 +292,111 @@ def show_memory_session() -> None:
     )
 
 
+def show_context_policy() -> None:
+    """展示第 07 章三原语整合：先 profiling，再按策略组合 Clearing + Compaction。"""
+    print("\n" + "=" * 60)
+    print("三原语整合：先测量再决策（第 07 章）")
+    print("=" * 60)
+
+    # 1) profiling：先找 token 大头是谁（教案 7.7 的决策纪律）。
+    stats = ContextStats()
+    stats.observe("read_file", "x" * 400)
+    stats.observe("search", "y" * 60)
+    stats.observe_history([Message("user", "研究任务")])
+    print(f"\n[1] Profiling：{stats.report(top_n=2)}")
+    print(f"    建议先开：{stats.recommend()}（工具输出占大头就先清）")
+
+    # 2) 策略配置：research / support 两个预设，不搞三件套全开。
+    research = ContextPolicy.research()
+    print("\n[2] 研究型策略：")
+    for key, value in research.as_dict().items():
+        print(f"    {key} = {value}")
+    print(f"    压缩提示词首行：{research.compact_instructions.splitlines()[0]}")
+
+    # 3) 先单看带白名单的 Clearing：tool_call_id 把结果和调用名配对。
+    history = [
+        Message(
+            "assistant",
+            "",
+            tool_calls=[
+                ToolCall("c1", "memory_view", {}),
+                ToolCall("c2", "search", {}),
+            ],
+        ),
+        Message("tool", "不可再生的记忆快照", tool_call_id="c1"),
+        Message("tool", "大段搜索结果", tool_call_id="c2"),
+        Message("user", "继续研究，重点写结论"),
+        Message("assistant", "已确认 A，排除 B，未决 C"),
+    ]
+    cleared_view, cleared_n, edits = clear_with_policy(
+        history, keep_recent=0, exclude_tools=("memory_view",), clear_at_least=0
+    )
+    print(f"\n[3] 白名单 Clearing：清 {cleared_n} 条；"
+          f"记忆快照 = {cleared_view[1].content}，搜索结果 = {cleared_view[2].content[:12]}")
+    print(f"    applied_edits：{edits[0]}")
+
+    # 4) 组合编排：Clearing 之后再做 Compaction，并原样透传压缩产物。
+    policy = ContextPolicy(
+        clear_trigger=0,
+        clear_keep=0,
+        clear_at_least=0,
+        exclude_tools=("memory_view",),  # 记忆快照不可再生，保护
+        compact_trigger=0,
+        compact_keep_recent=1,
+    )
+    view, _ = apply_policy(
+        history, policy=policy, summarizer=lambda msgs: "发现 A；排除 B；未决 C"
+    )
+    print(
+        f"\n[4] 组合结果：清 {view.cleared} 条 / 压 {view.compacted} 条，"
+        f"token {view.original_tokens} → {view.view_tokens}"
+    )
+    summaries = [m.content for m in view.messages if "【历史摘要】" in m.content]
+    print(f"    压缩产物原样透传：{summaries[0] if summaries else '(无)'}")
+
+
+def show_memory_tools() -> None:
+    """展示第 07 章 Memory Tool：六操作 + 路径穿越防护 + 注册进 Loop。"""
+    print("\n" + "=" * 60)
+    print("自主记忆工具：模型自己读写的结构化笔记（第 07 章）")
+    print("=" * 60)
+
+    print(f"\n[1] 系统提示：{memory_system_prompt().splitlines()[0]}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        registry = build_memory_registry(Path(tmp) / "memory")
+        print(f"\n[2] 注册工具：{registry.names()}")
+
+        created = registry.dispatch(
+            ToolCall("c1", "memory_create", {"path": "decisions/auth.md", "content": "选用 JWT"})
+        )
+        print(f"    create → {created}")
+
+        updated = registry.dispatch(
+            ToolCall(
+                "c2",
+                "memory_str_replace",
+                {"path": "decisions/auth.md", "old": "JWT", "new": "Session"},
+            )
+        )
+        print(f"    str_replace → {updated}")
+
+        viewed = registry.dispatch(
+            ToolCall("c3", "memory_view", {"path": "decisions/auth.md"})
+        )
+        print(f"    view → {viewed}")
+
+        blocked = registry.dispatch(
+            ToolCall("c4", "memory_view", {"path": "../../etc/passwd"})
+        )
+        print(f"\n[3] 路径穿越防护：{blocked}")
+
+
 def run_demo() -> None:
-    """内置演示：Loop 推理 + 工具工程 + 上下文工程 + 会话记忆展示。"""
+    """内置演示：Loop + 工具 + 上下文 + 会话记忆 + 三原语整合 + 自主记忆。"""
     model = model_from_env()
     print("=" * 60)
-    print("py-agent-lab · 第 06 章 会话记忆 + 上下文 + 工具层 + 提示词层 + 最小 Agent Loop")
+    print("py-agent-lab · 第 07 章 三原语整合 + 自主记忆 + 上下文 + Agent Loop")
     print("=" * 60)
     chat(model, "现在几点？", context=ContextWindow(keep_recent=1))
     print("\n" + "-" * 60)
@@ -295,6 +405,8 @@ def run_demo() -> None:
     show_file_tool()
     show_context_engineering()
     show_memory_session()
+    show_context_policy()
+    show_memory_tools()
 
 
 if __name__ == "__main__":

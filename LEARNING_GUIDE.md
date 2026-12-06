@@ -2,7 +2,7 @@
 
 > 这份文档是"怎么学"的说明书。代码是练手材料，`toyharness/docs/md/` 是教材。
 >
-> **仓库当前保留第 01–06 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 上下文层 + 会话记忆 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
+> **仓库当前保留第 01–07 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 上下文层 + 会话记忆 + 三原语整合 + 自主记忆工具 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
 
 ---
 
@@ -91,7 +91,7 @@
 | 04 ✅ | `04-工具层.md` | ✅ `kernel/tool.py`（严格 schema + 参数校验 + 错误自愈 + 边界处理；`loop.py` re-export 保持兼容） | JSON Schema、dict 查表、** 展开、Path、enum、类型判断陷阱 | 能解释 additionalProperties/enum 的作用，能加一个带校验的工具 |
 | 05 ✅ | `05-上下文设计.md` | ✅ `kernel/context.py`（五类统计 + Clearing + Compaction + 前缀审计 + ContextProvider 协议） | 字符串处理、dataclasses.replace、切片、Sequence、Protocol | 能统计五类 token 占比，说清"裁剪视图但不改历史" |
 | 06 ✅ | `06-会话记忆.md` | ✅ `kernel/memory.py`（Trimming + 摘要 Prompt + 模型摘要 + 折叠 + 里程碑 + JSON 持久化） | Counter、classmethod、pathlib、JSON 读写、UTC 时间戳 | 能说清 Trimming 与 Summarization 的权衡，重启进程后历史不丢 |
-| 07 | `07-上下文管理三原语.md` | 待建 `kernel/compaction.py` | 阈值算法、摘要 prompt | 超阈值自动压缩，历史仍单向生长 |
+| 07 ✅ | `07-上下文管理三原语.md` | ✅ `kernel/policy.py`（profiling + ContextPolicy + 白名单 Clearing + 组合编排）、`kernel/memory_tool.py`（六操作 + 路径穿越防护 + 工具注册） | classmethod、frozen dataclass、Protocol、is_relative_to、闭包 | 能按 profiling 结果选策略，说清 exclude_tools 与 clear_at_least 的取舍 |
 | 08 | `08-MCP.md` | 待建 `kernel/mcp.py` | subprocess、JSON-RPC、stdio | 能连一个 stdio MCP server 并列出工具 |
 | 09 | `09-Skills.md` | 待建 `kernel/skills.py` | YAML frontmatter、文件遍历 | 三层渐进式披露生效 |
 | 10 | `10-子代理与多智能体.md` | 待建 `kernel/subagent.py` | 实例隔离、递归防护 | 子 Agent 有独立上下文，不污染主线 |
@@ -109,7 +109,7 @@
 
 ---
 
-## 五、第 01–06 章怎么走（当前仓库范围）
+## 五、第 01–07 章怎么走（当前仓库范围）
 
 ### Day 1 — 先看一次调用（ch01）
 ```bash
@@ -182,6 +182,18 @@ AGENT_MODEL_NAME=glm-4.7
 ### Day 20 — 组合策略、协议与持久化（ch06）
 读 `MemorySession.prepare()` 三步：Clearing → 滑窗折叠 → `[前缀, 摘要, 近期原文]` 视图。再看 `context.py` 末尾的 `ContextProvider` 协议和 `loop.py` 的 `context` 字段：`ContextWindow` 与 `MemorySession` 都能注入，Loop 一行没改。最后读 `save_json()` / `load_json()`，跑 `make test` 与 `make run`，回答教案 6.6 的思考题：压缩产物为什么不该改写？
 
+### Day 21 — 先测量，再决策（ch07）
+读教案 7.5 / 7.7 的「决策纪律」：不要三件套全开。对照 `kernel/policy.py` 的 `ContextStats`：`observe()` 用 `dict.get(name, 0) + n` 计数，`report()` 用 `sorted(..., key=lambda kv: -kv[1])` 取 top N，`recommend()` 把决策表写成启发式。跑 `make run` 的三原语段，看 profiling 如何建议先开 Clearing。
+
+### Day 22 — 策略配置与白名单 Clearing（ch07）
+读 `ContextPolicy`：为什么 `frozen=True` + `exclude_tools: tuple`（浅冻结的坑，第 06 章讲过）；`research()` / `support()` 两个 classmethod 预设如何落实「按场景收窄」。再读 `clear_with_policy()`：为什么要用 `_call_names()` 把 `tool_call_id` 关联回工具名？`exclude_tools` 保护的是什么？`clear_at_least` 为什么宁可「不清」也不「少清」（缓存前缀失效代价）？对照 `test_clear_at_least_skips_small_clears`。
+
+### Day 23 — 组合编排与压缩铁律（ch07）
+读 `apply_policy()`：先 Clearing 再 Compaction 的顺序为什么不能反（先降噪，摘要质量更高）；两个阈值为什么独立判断。再读 `build_compact_instructions()`，与教案 7.2.3 逐条对照。`test_compaction_output_is_passed_through_untouched` 钉住教案 7.2.7 的铁律：**压缩产物是机器状态，原样透传，不做二次编辑**。
+
+### Day 24 — 自主记忆与安全边界（ch07）
+读 `kernel/memory_tool.py`：这是与第 06 章完全不同的路线——记忆由**模型自己决定**何时读写。`MemoryStore` Protocol 与 `FileMemoryStore` 是结构化接口（没写 implements 但 `isinstance` 成立）。重点读 `_guard_path()`：`resolve()` + `is_relative_to()` 如何挡住 `../../etc/passwd` 和符号链接逃逸。最后读 `build_memory_registry()` 的描述字段，体会「何时用 / 何时不用」如何写进 schema。
+
 ---
 
 ## 六、Java 老手最容易踩的 Python 坑
@@ -201,12 +213,14 @@ AGENT_MODEL_NAME=glm-4.7
 
 ## 七、怎么判断自己学会了
 
-能不看代码回答这五个问题，就说明 ch01-06 过关了：
+能不看代码回答这七个问题，就说明 ch01-07 过关了：
 
 1. 一次 Agent 调用，消息列表里为什么会有 `role="tool"` 这种消息？谁写的？
 2. 模型返回 `finish_reason="tool_calls"` 时，Loop 接下来做哪三步？
 3. 为什么工具执行的异常要转成字符串，而不是直接抛给调用方？
 4. 会话记忆里 `folded_count` 这个游标为什么必须存在？没有它会怎样？
 5. Trimming 和 Summarization 分别在什么场景用？为什么说两者正交、可以组合？
+6. 为什么 Clearing 要配 `exclude_tools` 和 `clear_at_least`？只看 `keep_recent` 会出什么问题？
+7. 第 06 章的 MemorySession 和第 07 章的 Memory Tool 都是「记忆」，本质区别是什么？
 
-前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。
+前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。第 6 题在 `kernel/policy.py` 的 `clear_with_policy()` 与教案 7.3.5；第 7 题的答案一句话：**前者是框架自动折叠摘要，后者把读写决策交给模型自己**——教案 7.4.2 的结构化笔记。

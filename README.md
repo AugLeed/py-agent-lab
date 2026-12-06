@@ -4,7 +4,7 @@
 
 不从 LangChain 之类的框架入门——框架是壳，协议和 Loop 才是地基。
 
-**当前进度：第 01–06 章**（对接 LLM + 最小 Agent Loop + 提示词层 + 工具层 + 上下文设计 + 会话记忆）。按教案节奏，学完一章加一章。
+**当前进度：第 01–07 章**（对接 LLM + 最小 Agent Loop + 提示词层 + 工具层 + 上下文设计 + 会话记忆 + 三原语整合）。按教案节奏，学完一章加一章。
 
 ---
 
@@ -18,13 +18,13 @@ uv run python -m agentlab "你好"   # 单次提问
 make test          # pytest 验收
 ```
 
-演示会打印一次完整的 Agent Loop：system 提示词与示例排在历史最前 → 上下文层裁剪出视图 → 模型 decides → 工具执行 → 观察回填 → 再问模型，直到模型自己停下。每一步的 `finish_reason`、`tool_calls`、观察内容、上下文 token 变化都可见；末尾还会展示严格 schema、参数校验错误、文件读取截断、命名空间，上下文五类构成与 Clearing 效果，以及会话记忆的 Trimming、摘要 Prompt、模型摘要、里程碑压缩与 JSON 落盘恢复。
+演示会打印一次完整的 Agent Loop：system 提示词与示例排在历史最前 → 上下文层裁剪出视图 → 模型 decides → 工具执行 → 观察回填 → 再问模型，直到模型自己停下。每一步的 `finish_reason`、`tool_calls`、观察内容、上下文 token 变化都可见；末尾依次展示严格 schema、参数校验错误、文件读取截断、上下文五类构成与 Clearing、会话记忆的 Trimming/摘要/里程碑/落盘恢复，以及第七章的 profiling → 策略组合 → 压缩产物原样透传，和六个自主记忆工具的调用与路径穿越防护。
 
 接真实模型：在项目根目录建 `.env`（可参考 `.env.example`），写 `AGENT_API_KEY=sk-xxx`、`AGENT_BASE_URL=...`、`AGENT_MODEL_NAME=...`，留空则自动用 Mock。任何 OpenAI 兼容服务均可。
 
 ---
 
-## 目录结构（当前 = 第 01–06 章）
+## 目录结构（当前 = 第 01–07 章）
 
 ```
 py-agent-lab/
@@ -40,7 +40,9 @@ py-agent-lab/
 │   │   ├── prompt.py           #   ★ 提示词层：四段 system + few-shot，静态放前
 │   │   ├── tool.py             #   ★ 工具层：严格 schema / 参数校验 / 错误自愈 / 边界处理
 │   │   ├── context.py          #   ★ 上下文层：token 预算 / Clearing / Compaction / 前缀审计 / ContextProvider 协议
-│   │   └── memory.py           #   ★ 会话记忆层：Trimming / 摘要 Prompt / 模型摘要 / 里程碑 / JSON 持久化
+│   │   ├── memory.py           #   ★ 会话记忆层：Trimming / 摘要 Prompt / 模型摘要 / 里程碑 / JSON 持久化
+│   │   ├── policy.py           #   ★ 三原语整合：profiling / ContextPolicy / 白名单 Clearing / 组合编排
+│   │   └── memory_tool.py      #   ★ 自主记忆：六文件操作 + 路径穿越防护 + 工具注册
 │   ├── framework/              # 【对照】同一概念的框架实现
 │   │   ├── pydantic_model.py   #   pydantic 重写协议层
 │   │   └── openai_sdk_model.py #   官方 SDK 替换手写 HTTP
@@ -52,7 +54,8 @@ py-agent-lab/
 ├── tests/test_ch03.py          # 第 03 章验收（四段结构 + 静态放前 + Loop 接入）
 ├── tests/test_ch04.py          # 第 04 章验收（严格 schema + 校验自愈 + 边界处理）
 ├── tests/test_ch05.py          # 第 05 章验收（token 统计 + Clearing + Compaction + 前缀审计）
-└── tests/test_ch06.py          # 第 06 章验收（Trimming + 摘要 Prompt/模型 + 折叠 + 里程碑 + 持久化）
+├── tests/test_ch06.py          # 第 06 章验收（Trimming + 摘要 Prompt/模型 + 折叠 + 里程碑 + 持久化）
+└── tests/test_ch07.py          # 第 07 章验收（profiling + 策略/白名单 + 组合透传 + Memory 六操作 + 安全）
 ```
 
 ---
@@ -66,7 +69,7 @@ py-agent-lab/
 
 `kernel/` 刻意只用标准库（除了 `httpx` 发 HTTP），因为 toyharness 的核心结论就是：**表现最好的 Agent 实现没有复杂框架，只有可组合的简单模式**。你手写过一遍协议，再看任何 SDK 都会觉得"不过如此"。
 
-后续章节按教案节奏往 `kernel/` 里加文件：第 07 章补完整三原语（`compaction.py`），然后 `mcp.py`(ch08)、`skills.py`(ch09)、`subagent.py`(ch10)、`guardrails.py`(ch11)、`server/`(ch12)。
+后续章节按教案节奏往 `kernel/` 里加文件：`mcp.py`(ch08)、`skills.py`(ch09)、`subagent.py`(ch10)、`guardrails.py`(ch11)、`server/`(ch12)。
 
 ---
 
