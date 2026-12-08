@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "saved_at": "2026-12-08T09:15:32.573133+00:00",
+  "config": {
+    "max_recent": 4,
+    "keep_recent": 2,
+    "protected_prefix": 0
+  },
+  "summary": "里程碑：折叠 6 条消息（user 3 / assistant 3 / tool 0）\n用户目标：问题2\n工具表现：本段有 0 条观察结果\n不确定项：UNVERIFIED（规则摘要器不做事实核验）\n里程碑：折叠 5 条消息（user 3 / assistant 2 / tool 0）\n用户目标：根因已确认，写修复计划\n工具表现：本段有 0 条观察结果\n不确定项：UNVERIFIED（规则摘要器不做事实核验）\n里程碑[锁定根因]",
+  "folded_count": 11,
+  "fold_count": 2,
+  "history": [
+    {
+      "role": "user",
+      "content": "问题0",
+      "tool_calls": [],
+      "tool_call_id": null
+    },
+    {
+      "role": "assistant",
+      "content": "回答0",
+      "tool_calls": [],
+      "tool_call_id": null
+    },
+    {
+      "role": "user",
+      "content": "问题1",
+      "tool_calls": [],
+      "tool_call_id": null
+    },
+    {
+      "role": "assistant",
+      "content": "回答1",
+      "tool_calls": [],
+      "tool_call_id": null
+    },
+    {
+      "role": "user",
+      "content": "问题2",
+      "tool_calls": [],
+      "tool_call_id": null
+    },
+    {
+      "role": "assistant",
+      "content": "回答2",
+      "tool_calls": [],
+      "tool_call_id": null
+    },
+    {
+      "role": "user",
+      "content": "问题3",
+      "tool_calls": [],
+      "tool_call_id": null
+    },
+    {
+      "role": "assistant",
+      "content": "回答3",
+      "tool_calls": [],
+      "tool_call_id": null
+    },
+    {
+      "role": "user",
+      "content": "问题4",
+      "tool_calls": [],
+      "tool_call_id": null
+    },
+    {
+      "role": "assistant",
+      "content": "回答4",
+      "tool_calls": [],
+      "tool_call_id": null
+    },
+    {
+      "role": "user",
+      "content": "根因已确认，写修复计划",
+      "tool_calls": [],
+      "tool_call_id": null
+    }
+  ]
+}

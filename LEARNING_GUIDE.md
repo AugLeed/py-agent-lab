@@ -2,7 +2,7 @@
 
 > 这份文档是"怎么学"的说明书。代码是练手材料，`toyharness/docs/md/` 是教材。
 >
-> **仓库当前保留第 01–08 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 上下文层 + 会话记忆 + 三原语整合 + 自主记忆工具 + MCP 协议栈 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
+> **仓库当前保留第 01–09 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 上下文层 + 会话记忆 + 三原语整合 + 自主记忆工具 + MCP 协议栈 + Skills 技能层 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
 
 ---
 
@@ -23,6 +23,10 @@
 ```
 
 **不要反过来**：先学 LangChain，你只会记得 `AgentExecutor.invoke()`，永远不知道里面转了几圈。
+
+> **演示数据看 `doc/`**：`make run` 读写的真实文件都在项目根的 `doc/` 下（不是临时目录，跑完就能打开看）。
+> ch04 的读取样例、ch06 的会话快照、ch07 的记忆笔记、ch09 的技能包各占一个子目录；
+> 路径用 `__file__` 定位、与当前目录无关，写文件的演示每次先重置，反复运行输出一致。详见 `doc/README.md`。
 
 ---
 
@@ -93,7 +97,7 @@
 | 06 ✅ | `06-会话记忆.md` | ✅ `kernel/memory.py`（Trimming + 摘要 Prompt + 模型摘要 + 折叠 + 里程碑 + JSON 持久化） | Counter、classmethod、pathlib、JSON 读写、UTC 时间戳 | 能说清 Trimming 与 Summarization 的权衡，重启进程后历史不丢 |
 | 07 ✅ | `07-上下文管理三原语.md` | ✅ `kernel/policy.py`（profiling + ContextPolicy + 白名单 Clearing + 组合编排）、`kernel/memory_tool.py`（六操作 + 路径穿越防护 + 工具注册） | classmethod、frozen dataclass、Protocol、is_relative_to、闭包 | 能按 profiling 结果选策略，说清 exclude_tools 与 clear_at_least 的取舍 |
 | 08 | `08-MCP.md` | `kernel/mcp.py` | subprocess、JSON-RPC、stdio、Protocol | 能连一个 stdio MCP server、列工具并接进 Loop |
-| 09 | `09-Skills.md` | 待建 `kernel/skills.py` | YAML frontmatter、文件遍历 | 三层渐进式披露生效 |
+| 09 | `09-Skills.md` | `kernel/skills.py` | frontmatter、Path/rglob、subprocess | 三层渐进式披露生效，脚本可确定性执行 |
 | 10 | `10-子代理与多智能体.md` | 待建 `kernel/subagent.py` | 实例隔离、递归防护 | 子 Agent 有独立上下文，不污染主线 |
 | 11 | `11-工程与确定性约束.md` | 待建 `kernel/guardrails.py` | 异常层级、白名单、风险分级 | 白名单外命令需要人工确认 |
 | 12 | `12-性能部署与评测.md` | 待建 `framework/api.py` | FastAPI、asyncio、基准测试 | 有 HTTP 接口和简单评测脚本 |
@@ -109,7 +113,7 @@
 
 ---
 
-## 五、第 01–08 章怎么走（当前仓库范围）
+## 五、第 01–09 章怎么走（当前仓库范围）
 
 ### Day 1 — 先看一次调用（ch01）
 ```bash
@@ -206,6 +210,18 @@ AGENT_MODEL_NAME=glm-4.7
 ### Day 28 — 代码执行模式与选型（ch08）
 读 `render_code_api_stub()` / `build_code_api_index()`：把工具清单物化成虚拟文件树，模型按需读签名、写代码调用——教案 8.2.7 的 150K → 2K token 就是这么省的。再读教案 8.3 的决策口诀：够不着外部系统 → MCP；够得着但不会做 → Skills（第 09 章）；常常是两者组合。注意时效提示：2026-07-28 版已弃用 Roots / Sampling / Logging。
 
+### Day 29 — SKILL.md 与元数据目录（ch09）
+读 `parse_frontmatter()`：只解析 `key: value` + 缩进续行，30 行手写解析器代替 PyYAML——教学内核保持依赖最小。`SkillMeta.catalog_line()` 说明为什么 description 是**触发开关**：模型靠它决定要不要激活技能（和第 04 章工具描述同一条纪律）。跑 `make run` 的 Skills 段，看目录里只有几十 token。
+
+### Day 30 — 三层渐进式披露（ch09）
+读 `SkillRegistry.discover()` / `catalog_prompt()` / `load()` / `read_file()`：① 元数据常驻 → ② 正文按任务加载 → ③ 捆绑文件按指令再读。对照 `status()` 的 `saving_ratio`——它比较的是「只付目录常驻成本」与「目录 + 全部正文一次性塞进窗口」（分母是 `full_load_tokens`，不是 `all_body_tokens`）。演示里三个数都打印出来，可以拿 `1 − catalog/full_load` 验算百分比。再读教案 9.1.2 的金句：有文件系统与代码执行工具的 Agent，技能可捆绑的上下文量「实际上是无界的」。
+
+### Day 31 — 捆绑脚本换确定性（ch09）
+读 `run_script()` 的三层安全边界：只允许 `scripts/` 内已存在的 `.py`、`_guard_path()` 防穿越、`subprocess.run` 传参数列表 + `shell=False` + 超时。这对应教案 9.1.3：用一次确定性脚本替代模型用 token 生成排序逻辑。对照 `test_bundled_script_is_deterministic_and_filtered`——同输入必须同输出。
+
+### Day 32 — 注册进 Loop 与选型（ch09）
+读 `build_skill_registry()`：四个工具都带 `skill` 枚举参数，幻觉技能名在 schema 校验阶段就被挡下；`SkillUseModel` 测试证明模型触发 `skill_load` 后 Loop 照常收敛。最后读教案 8.3 / 9.1.4 的决策与安全：够不着 → MCP，不会做 → Skills，常组合；只从可信来源安装技能，重点审计捆绑代码与「连接外部网络」的指令。
+
 ---
 
 ## 六、Java 老手最容易踩的 Python 坑
@@ -225,7 +241,7 @@ AGENT_MODEL_NAME=glm-4.7
 
 ## 七、怎么判断自己学会了
 
-能不看代码回答这九个问题，就说明 ch01-08 过关了：
+能不看代码回答这十一个问题，就说明 ch01-09 过关了：
 
 1. 一次 Agent 调用，消息列表里为什么会有 `role="tool"` 这种消息？谁写的？
 2. 模型返回 `finish_reason="tool_calls"` 时，Loop 接下来做哪三步？
@@ -236,5 +252,7 @@ AGENT_MODEL_NAME=glm-4.7
 7. 第 06 章的 MemorySession 和第 07 章的 Memory Tool 都是「记忆」，本质区别是什么？
 8. MCP 的 Host / Client / Server 各是谁？为什么每个 server 要配一个专属 client？
 9. 为什么 MCP 的工具列表要缓存、要分页、要命名空间？工具定义为什么不该全塞进上下文？
+10. Skills 的三层渐进式披露分别是什么？为什么说技能可捆绑的上下文量「实际上是无界的」？
+11. MCP 和 Skills 分别解决什么缺口？为什么技能脚本必须白名单 + 超时 + 防路径穿越？
 
-前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。第 6 题在 `kernel/policy.py` 的 `clear_with_policy()` 与教案 7.3.5；第 7 题的答案一句话：**前者是框架自动折叠摘要，后者把读写决策交给模型自己**——教案 7.4.2 的结构化笔记。第 8、9 题在 `kernel/mcp.py` 与教案 8.2.2 / 8.2.4 / 8.2.7：一个 client 专属一个 server 才能隔离能力与缓存；工具清单属于 prompt 前缀，全量枚举既费 token 又毁缓存，所以按需加载 + 前缀隔离。
+前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。第 6 题在 `kernel/policy.py` 的 `clear_with_policy()` 与教案 7.3.5；第 7 题的答案一句话：**前者是框架自动折叠摘要，后者把读写决策交给模型自己**——教案 7.4.2 的结构化笔记。第 8、9 题在 `kernel/mcp.py` 与教案 8.2.2 / 8.2.4 / 8.2.7：一个 client 专属一个 server 才能隔离能力与缓存；工具清单属于 prompt 前缀，全量枚举既费 token 又毁缓存，所以按需加载 + 前缀隔离。第 10、11 题在 `kernel/skills.py` 与教案 9.1.2 / 9.1.3 / 8.3：元数据常驻、正文按任务加载、捆绑文件按需读取，正文与文件不必进窗口所以「实际上无界」；MCP 解决「够不着」、Skills 解决「不会做」，脚本是不可信输入的边界，必须白名单 + 防穿越 + 超时。

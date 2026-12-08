@@ -4,7 +4,7 @@
 
 不从 LangChain 之类的框架入门——框架是壳，协议和 Loop 才是地基。
 
-**当前进度：第 01–08 章**（对接 LLM + 最小 Agent Loop + 提示词层 + 工具层 + 上下文设计 + 会话记忆 + 三原语整合 + MCP）。按教案节奏，学完一章加一章。
+**当前进度：第 01–09 章**（对接 LLM + 最小 Agent Loop + 提示词层 + 工具层 + 上下文设计 + 会话记忆 + 三原语整合 + MCP + Skills）。按教案节奏，学完一章加一章。
 
 ---
 
@@ -18,13 +18,15 @@ uv run python -m agentlab "你好"   # 单次提问
 make test          # pytest 验收
 ```
 
-演示会打印一次完整的 Agent Loop：system 提示词与示例排在历史最前 → 上下文层裁剪出视图 → 模型 decides → 工具执行 → 观察回填 → 再问模型，直到模型自己停下。每一步的 `finish_reason`、`tool_calls`、观察内容、上下文 token 变化都可见；末尾依次展示严格 schema、参数校验错误、文件读取截断、上下文五类构成与 Clearing、会话记忆的 Trimming/摘要/里程碑/落盘恢复，以及第七章的 profiling → 策略组合 → 压缩产物原样透传，六个自主记忆工具的调用与路径穿越防护；最后展示第八章的 JSON-RPC 信封、MCP 三原语、真实 stdio 子进程往返、多 server 命名空间桥接与代码执行模式文件树。
+演示会打印一次完整的 Agent Loop：system 提示词与示例排在历史最前 → 上下文层裁剪出视图 → 模型 decides → 工具执行 → 观察回填 → 再问模型，直到模型自己停下。每一步的 `finish_reason`、`tool_calls`、观察内容、上下文 token 变化都可见；末尾依次展示严格 schema、参数校验错误、文件读取截断、上下文五类构成与 Clearing、会话记忆的 Trimming/摘要/里程碑/落盘恢复，以及第七章的 profiling → 策略组合 → 压缩产物原样透传，六个自主记忆工具的调用与路径穿越防护；最后展示第八章的 JSON-RPC 信封、MCP 三原语、真实 stdio 子进程往返、多 server 命名空间桥接与代码执行模式文件树，以及第九章 Skills 的三层渐进式披露（元数据目录 → 正文 → 捆绑文件/脚本）、确定性脚本执行、路径穿越防护与披露成本对比。
+
+演示读写的真实文件全部落在项目根的 `doc/` 目录（不用临时目录，跑完就能打开看），路径用 `__file__` 定位、与当前目录无关；会写文件的演示（ch06 / ch07）每次先重置到已知状态，反复运行输出一致。
 
 接真实模型：在项目根目录建 `.env`（可参考 `.env.example`），写 `AGENT_API_KEY=sk-xxx`、`AGENT_BASE_URL=...`、`AGENT_MODEL_NAME=...`，留空则自动用 Mock。任何 OpenAI 兼容服务均可。
 
 ---
 
-## 目录结构（当前 = 第 01–08 章）
+## 目录结构（当前 = 第 01–09 章）
 
 ```
 py-agent-lab/
@@ -32,6 +34,11 @@ py-agent-lab/
 ├── Makefile                    # 常用命令速查（init/run/ask/test/lint/fmt）
 ├── LEARNING_GUIDE.md           # ★ 学习总纲：Java→Python 映射 + 13 章路线 + 避坑
 ├── lessons/README.md           # 章节练习索引
+├── doc/                        # ★ 演示数据：make run 读写的真实文件都在这里（见 doc/README.md）
+│   ├── ch04/sample.txt         #   文件读取截断的样例
+│   ├── ch06/session.json       #   会话记忆落盘（演示覆盖写，跑完留最新快照）
+│   ├── ch07/memory/            #   自主记忆笔记（演示重置后写，跑完留最终态）
+│   └── ch09/skills/            #   两份预置技能包：pdf / weekly-report
 ├── src/agentlab/
 │   ├── kernel/                 # 【主线】手写内核，零框架
 │   │   ├── protocol.py         #   消息 / 工具调用 / 响应协议三件套
@@ -43,7 +50,8 @@ py-agent-lab/
 │   │   ├── memory.py           #   ★ 会话记忆层：Trimming / 摘要 Prompt / 模型摘要 / 里程碑 / JSON 持久化
 │   │   ├── policy.py           #   ★ 三原语整合：profiling / ContextPolicy / 白名单 Clearing / 组合编排
 │   │   ├── memory_tool.py      #   ★ 自主记忆：六文件操作 + 路径穿越防护 + 工具注册
-│   │   └── mcp.py              #   ★ MCP 协议栈：JSON-RPC / stdio / 三原语 / Host / 命名空间桥接
+│   │   ├── mcp.py              #   ★ MCP 协议栈：JSON-RPC / stdio / 三原语 / Host / 命名空间桥接
+│   │   └── skills.py           #   ★ 技能层：SKILL.md / 三层渐进式披露 / 捆绑脚本 / 路径防护
 │   ├── framework/              # 【对照】同一概念的框架实现
 │   │   ├── pydantic_model.py   #   pydantic 重写协议层
 │   │   └── openai_sdk_model.py #   官方 SDK 替换手写 HTTP
@@ -57,7 +65,8 @@ py-agent-lab/
 ├── tests/test_ch05.py          # 第 05 章验收（token 统计 + Clearing + Compaction + 前缀审计）
 ├── tests/test_ch06.py          # 第 06 章验收（Trimming + 摘要 Prompt/模型 + 折叠 + 里程碑 + 持久化）
 ├── tests/test_ch07.py          # 第 07 章验收（profiling + 策略/白名单 + 组合透传 + Memory 六操作 + 安全）
-└── tests/test_ch08.py          # 第 08 章验收（JSON-RPC + 三原语 + 缓存/分页 + 命名空间 + stdio 往返）
+├── tests/test_ch08.py          # 第 08 章验收（JSON-RPC + 三原语 + 缓存/分页 + 命名空间 + stdio 往返）
+└── tests/test_ch09.py          # 第 09 章验收（frontmatter + 三层披露 + 脚本确定性 + 路径防护 + Loop 接入）
 ```
 
 ---
@@ -71,7 +80,7 @@ py-agent-lab/
 
 `kernel/` 刻意只用标准库（除了 `httpx` 发 HTTP），因为 toyharness 的核心结论就是：**表现最好的 Agent 实现没有复杂框架，只有可组合的简单模式**。你手写过一遍协议，再看任何 SDK 都会觉得"不过如此"。
 
-后续章节按教案节奏往 `kernel/` 里加文件：`skills.py`(ch09)、`subagent.py`(ch10)、`guardrails.py`(ch11)、`server/`(ch12)。
+后续章节按教案节奏往 `kernel/` 里加文件：`subagent.py`(ch10)、`guardrails.py`(ch11)、`server/`(ch12)。
 
 ---
 

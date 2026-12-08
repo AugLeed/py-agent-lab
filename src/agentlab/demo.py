@@ -1,13 +1,14 @@
-"""第 08 章演示：MCP 协议栈 + 三原语整合 + 自主记忆 + 会话记忆 + Agent Loop。
+"""第 09 章演示：Skills 三层渐进式披露 + MCP 协议栈 + 三原语整合 + Agent Loop。
 
 全部用 Mock 模式即可运行，不需要 API Key。
+演示用到的真实文件统一放在项目根的 doc/ 目录（见 doc/README.md），
+不再用 tempfile.TemporaryDirectory()——跑完就能打开看、改了再跑。
 """
 
 from __future__ import annotations
 
 import json
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -43,12 +44,18 @@ from agentlab.kernel.policy import (
 )
 from agentlab.kernel.prompt import PromptLayer, default_prompt
 from agentlab.kernel.protocol import ChatResponse, Message, ToolCall
+from agentlab.kernel.skills import SkillRegistry, build_skill_registry
 from agentlab.kernel.tool import (
     ToolRegistry,
     build_default_registry,
     build_file_registry,
     build_support_registry,
 )
+
+# 项目根目录：demo.py 位于 <root>/src/agentlab/demo.py，往上三级即项目根。
+# 用 __file__ 定位而不是 cwd，这样从任意目录启动 make run 都能找到 doc/。
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DOC_ROOT = PROJECT_ROOT / "doc"
 
 
 class _SummaryModel(ChatModel):
@@ -173,13 +180,14 @@ def show_file_tool() -> None:
     print("边界处理：文件工具（第 04 章）")
     print("=" * 60)
     files = build_file_registry()
+    sample = DOC_ROOT / "ch04" / "sample.txt"
     print(
         "\n[1] 不存在的文件 → "
         f"{files.dispatch(ToolCall('f1', 'file_read', {'path': '/no/such/file'}))}"
     )
     print(
-        "[2] 设 5 字符上限 → "
-        f"{files.dispatch(ToolCall('f2', 'file_read', {'path': 'README.md', 'max_chars': 5}))}"
+        f"[2] 读 doc/ch04/sample.txt，设 5 字符上限 → "
+        f"{files.dispatch(ToolCall('f2', 'file_read', {'path': str(sample), 'max_chars': 5}))}"
     )
     print(
         f"[3] think 暂停键 → {files.dispatch(ToolCall('f3', 'think', {'note': '先查再算'}))}"
@@ -283,12 +291,13 @@ def show_memory_session() -> None:
     folded = session.fold_milestone("锁定根因")
     print(f"\n[5] 里程碑压缩：又折了 {folded} 条；摘要末尾 = {session.summary.splitlines()[-1]}")
 
-    # 6) 持久化：临时目录落盘再读回，进程重启后状态不丢（不留在项目里）。
-    with tempfile.TemporaryDirectory() as tmp:
-        path = session.save_json(Path(tmp) / "session.json")
-        restored = MemorySession.load_json(path)
-        same = restored.summary == session.summary and restored.history == session.history
-        print(f"\n[6] 持久化：{path.name} 恢复后 {len(restored.history)} 条，状态一致 = {same}")
+    # 6) 持久化：落到 doc/ch06/session.json 再读回，进程重启后状态不丢。
+    #    文件留在项目里，跑完可以直接打开看它长什么样。
+    path = session.save_json(DOC_ROOT / "ch06" / "session.json")
+    restored = MemorySession.load_json(path)
+    same = restored.summary == session.summary and restored.history == session.history
+    count = len(restored.history)
+    print(f"\n[6] 持久化：doc/ch06/session.json 恢复后 {count} 条，状态一致 = {same}")
 
     # 7) 作为 context 注入 Loop：MemorySession 与第 05 章 ContextWindow 可互换。
     events: list[str] = []
@@ -376,33 +385,32 @@ def show_memory_tools() -> None:
 
     print(f"\n[1] 系统提示：{memory_system_prompt().splitlines()[0]}")
 
-    with tempfile.TemporaryDirectory() as tmp:
-        registry = build_memory_registry(Path(tmp) / "memory")
-        print(f"\n[2] 注册工具：{registry.names()}")
+    memory_root = DOC_ROOT / "ch07" / "memory"
+    # create 拒绝覆盖已存在文件；先删掉上次演示留下的笔记，保证反复运行输出一致。
+    note = memory_root / "decisions" / "auth.md"
+    note.unlink(missing_ok=True)
+    registry = build_memory_registry(memory_root)
+    print(f"\n[2] 注册工具：{registry.names()}（数据落在 doc/ch07/memory/）")
 
-        created = registry.dispatch(
-            ToolCall("c1", "memory_create", {"path": "decisions/auth.md", "content": "选用 JWT"})
-        )
-        print(f"    create → {created}")
+    created = registry.dispatch(
+        ToolCall("c1", "memory_create", {"path": "decisions/auth.md", "content": "选用 JWT"})
+    )
+    print(f"    create → {created}")
 
-        updated = registry.dispatch(
-            ToolCall(
-                "c2",
-                "memory_str_replace",
-                {"path": "decisions/auth.md", "old": "JWT", "new": "Session"},
-            )
+    updated = registry.dispatch(
+        ToolCall(
+            "c2",
+            "memory_str_replace",
+            {"path": "decisions/auth.md", "old": "JWT", "new": "Session"},
         )
-        print(f"    str_replace → {updated}")
+    )
+    print(f"    str_replace → {updated}")
 
-        viewed = registry.dispatch(
-            ToolCall("c3", "memory_view", {"path": "decisions/auth.md"})
-        )
-        print(f"    view → {viewed}")
+    viewed = registry.dispatch(ToolCall("c3", "memory_view", {"path": "decisions/auth.md"}))
+    print(f"    view → {viewed}")
 
-        blocked = registry.dispatch(
-            ToolCall("c4", "memory_view", {"path": "../../etc/passwd"})
-        )
-        print(f"\n[3] 路径穿越防护：{blocked}")
+    blocked = registry.dispatch(ToolCall("c4", "memory_view", {"path": "../../etc/passwd"}))
+    print(f"\n[3] 路径穿越防护：{blocked}")
 
 
 def show_mcp() -> None:
@@ -452,11 +460,58 @@ def show_mcp() -> None:
     print(f"    {first_path} 的函数桩：{index[first_path].splitlines()[0]}")
 
 
+def show_skills() -> None:
+    """展示第 09 章 Skills：元数据目录 → 正文 → 捆绑文件/脚本的三层披露。"""
+    print("\n" + "=" * 60)
+    print("Skills：给 Agent 的新员工入职指南（第 09 章）")
+    print("=" * 60)
+
+    # 技能包是预置在 doc/ 里的真实文件，跑完可以直接打开改（见 doc/README.md）。
+    registry = SkillRegistry.discover(DOC_ROOT / "ch09" / "skills")
+
+    # ① 元数据：启动时常驻系统提示词，只有 name + description。
+    print("\n[1] 第 ① 层 · 元数据目录（常驻 system prompt）：")
+    for line in registry.catalog_prompt().splitlines()[3:5]:
+        print(f"    {line}")
+    status = registry.status()
+    # 分母是「全量加载」= 目录 + 全部正文（161），不是正文本身（84）。
+    # 把三个数都打印出来，读者才能拿 1 - 77/161 验算那个百分比。
+    print(
+        f"    成本：目录常驻 {status['catalog_tokens']} token vs 全量加载 "
+        f"{status['full_load_tokens']} token（目录 {status['catalog_tokens']} + "
+        f"正文 {status['all_body_tokens']}），省 {status['saving_ratio']:.0%}"
+    )
+
+    # ② 正文：模型判断相关才加载。
+    body = registry.load("pdf")
+    body_lines = [line for line in body.splitlines() if line.strip()]
+    print(f"\n[2] 第 ② 层 · skill_load 正文首条指令：{body_lines[2]}")
+
+    # ③ 捆绑文件：只给索引，正文按需读。
+    files = json.loads(registry.list_files("pdf"))["files"]
+    print(f"\n[3] 第 ③ 层 · 文件索引：{files}")
+    forms = json.loads(registry.read_file("pdf", "forms.md"))
+    first_line = next(line for line in forms["content"].splitlines() if line.strip())
+    print(f"    按需读 forms.md：{first_line}")
+
+    # ③ 捆绑脚本：不读代码，只给参数，拿确定性结构化结果。
+    scripted = json.loads(registry.run_script("pdf", "extract_fields.py", ["amount"]))
+    print(f"\n[4] 确定性脚本：exit={scripted['exit_code']}，stdout={scripted['stdout']}")
+
+    # 安全边界：模型给的路径不可信，越界直接返回结构化错误。
+    blocked = json.loads(registry.read_file("pdf", "../../etc/passwd"))
+    print(f"\n[5] 路径穿越防护：{blocked}")
+
+    # 三层能力做成第 04 章工具，模型自己决定何时展开哪一层。
+    tools = build_skill_registry(registry)
+    print(f"\n[6] 注册进 Loop 的工具：{tools.names()}")
+
+
 def run_demo() -> None:
-    """内置演示：Loop + 工具 + 上下文 + 记忆 + 三原语 + MCP 协议栈。"""
+    """内置演示：Loop + 工具 + 上下文 + 记忆 + 三原语 + MCP + Skills。"""
     model = model_from_env()
     print("=" * 60)
-    print("py-agent-lab · 第 08 章 MCP + 三原语整合 + 自主记忆 + Agent Loop")
+    print("py-agent-lab · 第 09 章 Skills + MCP + 三原语整合 + Agent Loop")
     print("=" * 60)
     chat(model, "现在几点？", context=ContextWindow(keep_recent=1))
     print("\n" + "-" * 60)
@@ -468,6 +523,7 @@ def run_demo() -> None:
     show_context_policy()
     show_memory_tools()
     show_mcp()
+    show_skills()
 
 
 if __name__ == "__main__":
