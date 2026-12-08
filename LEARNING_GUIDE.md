@@ -2,7 +2,7 @@
 
 > 这份文档是"怎么学"的说明书。代码是练手材料，`toyharness/docs/md/` 是教材。
 >
-> **仓库当前保留第 01–07 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 上下文层 + 会话记忆 + 三原语整合 + 自主记忆工具 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
+> **仓库当前保留第 01–08 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 上下文层 + 会话记忆 + 三原语整合 + 自主记忆工具 + MCP 协议栈 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
 
 ---
 
@@ -92,7 +92,7 @@
 | 05 ✅ | `05-上下文设计.md` | ✅ `kernel/context.py`（五类统计 + Clearing + Compaction + 前缀审计 + ContextProvider 协议） | 字符串处理、dataclasses.replace、切片、Sequence、Protocol | 能统计五类 token 占比，说清"裁剪视图但不改历史" |
 | 06 ✅ | `06-会话记忆.md` | ✅ `kernel/memory.py`（Trimming + 摘要 Prompt + 模型摘要 + 折叠 + 里程碑 + JSON 持久化） | Counter、classmethod、pathlib、JSON 读写、UTC 时间戳 | 能说清 Trimming 与 Summarization 的权衡，重启进程后历史不丢 |
 | 07 ✅ | `07-上下文管理三原语.md` | ✅ `kernel/policy.py`（profiling + ContextPolicy + 白名单 Clearing + 组合编排）、`kernel/memory_tool.py`（六操作 + 路径穿越防护 + 工具注册） | classmethod、frozen dataclass、Protocol、is_relative_to、闭包 | 能按 profiling 结果选策略，说清 exclude_tools 与 clear_at_least 的取舍 |
-| 08 | `08-MCP.md` | 待建 `kernel/mcp.py` | subprocess、JSON-RPC、stdio | 能连一个 stdio MCP server 并列出工具 |
+| 08 | `08-MCP.md` | `kernel/mcp.py` | subprocess、JSON-RPC、stdio、Protocol | 能连一个 stdio MCP server、列工具并接进 Loop |
 | 09 | `09-Skills.md` | 待建 `kernel/skills.py` | YAML frontmatter、文件遍历 | 三层渐进式披露生效 |
 | 10 | `10-子代理与多智能体.md` | 待建 `kernel/subagent.py` | 实例隔离、递归防护 | 子 Agent 有独立上下文，不污染主线 |
 | 11 | `11-工程与确定性约束.md` | 待建 `kernel/guardrails.py` | 异常层级、白名单、风险分级 | 白名单外命令需要人工确认 |
@@ -109,7 +109,7 @@
 
 ---
 
-## 五、第 01–07 章怎么走（当前仓库范围）
+## 五、第 01–08 章怎么走（当前仓库范围）
 
 ### Day 1 — 先看一次调用（ch01）
 ```bash
@@ -194,6 +194,18 @@ AGENT_MODEL_NAME=glm-4.7
 ### Day 24 — 自主记忆与安全边界（ch07）
 读 `kernel/memory_tool.py`：这是与第 06 章完全不同的路线——记忆由**模型自己决定**何时读写。`MemoryStore` Protocol 与 `FileMemoryStore` 是结构化接口（没写 implements 但 `isinstance` 成立）。重点读 `_guard_path()`：`resolve()` + `is_relative_to()` 如何挡住 `../../etc/passwd` 和符号链接逃逸。最后读 `build_memory_registry()` 的描述字段，体会「何时用 / 何时不用」如何写进 schema。
 
+### Day 25 — JSON-RPC 与无状态（ch08）
+读 `kernel/mcp.py` 开头的 `jsonrpc_request/result/error`：信封长什么样、为什么通知不带 id、`_meta` 为什么让 server 不必记住握手状态。对照教案 8.2.2 的分层图：内层 JSON-RPC 数据层、外层 stdio / Streamable HTTP 传输层。跑 `test_jsonrpc_envelope_helpers` 与 `test_unknown_method_and_invalid_envelope`。
+
+### Day 26 — 三原语与分页（ch08）
+读 `SimpleMcpServer` 的 `_handle_tools_list`、`_handle_tools_call`、`_handle_resources_list/read`、`_handle_prompts_list/get`。Tools 是「调用」，Resources 是「读取」，Prompts 是「模板」。为什么 `tools/list` 要 cursor 分页 + `ttlMs` 缓存提示？教案 8.2.4 说工具列表是 **prompt 前缀的一部分**——一次枚举几百个工具既费上下文又砸缓存。
+
+### Day 27 — 传输层与 Host 桥接（ch08）
+读 `InProcessMcpTransport` 与 `StdioMcpTransport` 的对比：后者用 `subprocess.Popen` + 行分隔 JSON，stdout 是协议通道、日志只能走 stderr。再读 `McpClient.list_tools()` 的缓存判断：`time.monotonic()` 对应 Java 的 `System.nanoTime()`。最后读 `McpHost.tool_registry()`：两个 server 都有 `search`，靠 `mcp_<server>_<tool>` 前缀共存；`mcp_tool_spec()` 把 MCP 定义转成第 04 章的 `ToolSpec`，**Loop 一行没改**。跑 `make run` 的 MCP 段，看真实子进程往返。
+
+### Day 28 — 代码执行模式与选型（ch08）
+读 `render_code_api_stub()` / `build_code_api_index()`：把工具清单物化成虚拟文件树，模型按需读签名、写代码调用——教案 8.2.7 的 150K → 2K token 就是这么省的。再读教案 8.3 的决策口诀：够不着外部系统 → MCP；够得着但不会做 → Skills（第 09 章）；常常是两者组合。注意时效提示：2026-07-28 版已弃用 Roots / Sampling / Logging。
+
 ---
 
 ## 六、Java 老手最容易踩的 Python 坑
@@ -213,7 +225,7 @@ AGENT_MODEL_NAME=glm-4.7
 
 ## 七、怎么判断自己学会了
 
-能不看代码回答这七个问题，就说明 ch01-07 过关了：
+能不看代码回答这九个问题，就说明 ch01-08 过关了：
 
 1. 一次 Agent 调用，消息列表里为什么会有 `role="tool"` 这种消息？谁写的？
 2. 模型返回 `finish_reason="tool_calls"` 时，Loop 接下来做哪三步？
@@ -222,5 +234,7 @@ AGENT_MODEL_NAME=glm-4.7
 5. Trimming 和 Summarization 分别在什么场景用？为什么说两者正交、可以组合？
 6. 为什么 Clearing 要配 `exclude_tools` 和 `clear_at_least`？只看 `keep_recent` 会出什么问题？
 7. 第 06 章的 MemorySession 和第 07 章的 Memory Tool 都是「记忆」，本质区别是什么？
+8. MCP 的 Host / Client / Server 各是谁？为什么每个 server 要配一个专属 client？
+9. 为什么 MCP 的工具列表要缓存、要分页、要命名空间？工具定义为什么不该全塞进上下文？
 
-前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。第 6 题在 `kernel/policy.py` 的 `clear_with_policy()` 与教案 7.3.5；第 7 题的答案一句话：**前者是框架自动折叠摘要，后者把读写决策交给模型自己**——教案 7.4.2 的结构化笔记。
+前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。第 6 题在 `kernel/policy.py` 的 `clear_with_policy()` 与教案 7.3.5；第 7 题的答案一句话：**前者是框架自动折叠摘要，后者把读写决策交给模型自己**——教案 7.4.2 的结构化笔记。第 8、9 题在 `kernel/mcp.py` 与教案 8.2.2 / 8.2.4 / 8.2.7：一个 client 专属一个 server 才能隔离能力与缓存；工具清单属于 prompt 前缀，全量枚举既费 token 又毁缓存，所以按需加载 + 前缀隔离。

@@ -1,4 +1,4 @@
-"""手写内核层：第 01–07 章。
+"""手写内核层：第 01–08 章。
 
 - protocol.py  消息 / 工具调用 / 响应协议三件套
 - model.py     模型抽象 + MockChatModel + 手写 OpenAI 客户端
@@ -9,12 +9,13 @@
 - memory.py    会话记忆层：Trimming / 摘要 Prompt / 模型摘要 / 滑窗折叠 / 里程碑 / JSON 持久化
 - policy.py    三原语整合：profiling / ContextPolicy / 白名单 Clearing / 组合编排 / 压缩透传铁律
 - memory_tool.py 自主记忆：MemoryStore 协议 / 六文件操作 / 路径穿越防护 / 工具注册
+- mcp.py      MCP 协议栈：JSON-RPC 2.0 / stdio+进程内传输 / Host-Client-Server /
+             Tools-Resources-Prompts / Elicitation / 缓存与分页 / 命名空间桥接 / 代码 API 索引
 
 这一层的目标：看懂一次 chat 调用的协议、模型如何在循环里调工具，
 如何用 system 提示词给 Loop 定行为边界、如何把工具从"能调"做到"调得好"，
 如何把有限的上下文预算花在信号密度最高的 token 上，
 如何让 Agent 在长会话里既记得住、又不被历史淹没，
-以及如何按 profiling 结果组合三原语、让模型自主读写结构化笔记。
-
-第 08 章（MCP）学到时，再补 mcp.py。
+如何按 profiling 结果组合三原语、让模型自主读写结构化笔记，
+以及如何用 MCP 把外部工具标准化接入——协议分层，Loop 一行不改。
 """

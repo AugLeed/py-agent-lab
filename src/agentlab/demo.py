@@ -1,10 +1,12 @@
-"""第 07 章演示：三原语整合 + 自主记忆工具 + 会话记忆 + 上下文 + Agent Loop。
+"""第 08 章演示：MCP 协议栈 + 三原语整合 + 自主记忆 + 会话记忆 + Agent Loop。
 
 全部用 Mock 模式即可运行，不需要 API Key。
 """
 
 from __future__ import annotations
 
+import json
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,17 @@ from agentlab.kernel.context import (
     split_prefix_suffix,
 )
 from agentlab.kernel.loop import AgentLoop
+from agentlab.kernel.mcp import (
+    InProcessMcpTransport,
+    McpClient,
+    McpHost,
+    StdioMcpTransport,
+    build_code_api_index,
+    build_notes_server,
+    build_weather_server,
+    jsonrpc_request,
+    jsonrpc_result,
+)
 from agentlab.kernel.memory import LlmSummarizer, MemorySession, build_summary_prompt, trim
 from agentlab.kernel.memory_tool import (
     build_memory_registry,
@@ -392,11 +405,58 @@ def show_memory_tools() -> None:
         print(f"\n[3] 路径穿越防护：{blocked}")
 
 
+def show_mcp() -> None:
+    """展示第 08 章 MCP：JSON-RPC 信封 + 三原语 + stdio + Host 桥接。"""
+    print("\n" + "=" * 60)
+    print("MCP：工具生态的 USB-C（第 08 章）")
+    print("=" * 60)
+
+    # 1) 数据层：JSON-RPC 2.0 信封。_meta 自带版本 = 无状态协议。
+    envelope = jsonrpc_request("tools/list", {"cursor": "1"}, request_id=7)
+    print(f"\n[1] 请求信封：{json.dumps(envelope, ensure_ascii=False)}")
+    print(f"    响应信封：{json.dumps(jsonrpc_result(7, {'tools': []}), ensure_ascii=False)}")
+    print("    通知（无 id）不回响应；错误用 error 对象而不是 HTTP 状态码")
+
+    # 2) 进程内直连：三原语 + 分页（weather server 故意 page_size=1）。
+    client = McpClient("weather", InProcessMcpTransport(build_weather_server()))
+    init = client.initialize()
+    print(f"\n[2] initialize：{init['serverInfo']} / {init['protocolVersion']}")
+    tools = client.list_tools()
+    print(f"    tools/list（自动翻完 cursor）：{[t['name'] for t in tools]}")
+    print(f"    二次 list 命中缓存：{len(client.list_tools())} 条，无需再拉")
+    print(f"    resources/read：{client.read_resource('resource://weather/cities')[0]['text']}")
+    print(f"    prompts/get：{[m['role'] for m in client.get_prompt('weather_report')]}")
+
+    # 3) 真实传输：启动子进程，走 stdin/stdout 逐行 JSON。
+    stdio_transport = StdioMcpTransport([sys.executable, "-m", "agentlab.kernel.mcp"])
+    stdio_client = McpClient("weather", stdio_transport)
+    try:
+        text = stdio_client.call_tool("get_weather", {"city": "深圳"})["content"][0]["text"]
+        print(f"\n[3] 真实 stdio 往返：工具调用结果 = {text}")
+    finally:
+        stdio_client.close()
+
+    # 4) Host 聚合两个 server：同名 search 靠命名空间共存，再接进 Loop。
+    host = McpHost()
+    host.connect("weather", InProcessMcpTransport(build_weather_server()))
+    host.connect("notes", InProcessMcpTransport(build_notes_server()))
+    registry = host.tool_registry()
+    print(f"\n[4] Host 聚合注册表：{registry.names()}")
+    result = registry.dispatch(ToolCall("c1", "mcp_notes_search", {"keyword": "登录"}))
+    print(f"    分派 mcp_notes_search：{result}")
+
+    # 5) 代码执行模式：工具定义物化成虚拟文件树，按需加载而非全塞上下文。
+    index = build_code_api_index(host)
+    first_path = next(iter(index))
+    print(f"\n[5] 代码 API 索引：{list(index)}")
+    print(f"    {first_path} 的函数桩：{index[first_path].splitlines()[0]}")
+
+
 def run_demo() -> None:
-    """内置演示：Loop + 工具 + 上下文 + 会话记忆 + 三原语整合 + 自主记忆。"""
+    """内置演示：Loop + 工具 + 上下文 + 记忆 + 三原语 + MCP 协议栈。"""
     model = model_from_env()
     print("=" * 60)
-    print("py-agent-lab · 第 07 章 三原语整合 + 自主记忆 + 上下文 + Agent Loop")
+    print("py-agent-lab · 第 08 章 MCP + 三原语整合 + 自主记忆 + Agent Loop")
     print("=" * 60)
     chat(model, "现在几点？", context=ContextWindow(keep_recent=1))
     print("\n" + "-" * 60)
@@ -407,6 +467,7 @@ def run_demo() -> None:
     show_memory_session()
     show_context_policy()
     show_memory_tools()
+    show_mcp()
 
 
 if __name__ == "__main__":
