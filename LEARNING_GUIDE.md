@@ -2,7 +2,7 @@
 
 > 这份文档是"怎么学"的说明书。代码是练手材料，`toyharness/docs/md/` 是教材。
 >
-> **仓库当前保留第 01–09 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 上下文层 + 会话记忆 + 三原语整合 + 自主记忆工具 + MCP 协议栈 + Skills 技能层 + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
+> **仓库当前保留第 01–10 章的代码**（协议 + 模型 + Agent Loop + 提示词层 + 工具层 + 上下文层 + 会话记忆 + 三原语整合 + 自主记忆工具 + MCP 协议栈 + Skills 技能层 + 子代理与 Harness + 框架对照）。下表是完整路线，学到哪一章就把那一章的代码加回来——学完一章，提交一章。
 
 ---
 
@@ -98,7 +98,7 @@
 | 07 ✅ | `07-上下文管理三原语.md` | ✅ `kernel/policy.py`（profiling + ContextPolicy + 白名单 Clearing + 组合编排）、`kernel/memory_tool.py`（六操作 + 路径穿越防护 + 工具注册） | classmethod、frozen dataclass、Protocol、is_relative_to、闭包 | 能按 profiling 结果选策略，说清 exclude_tools 与 clear_at_least 的取舍 |
 | 08 | `08-MCP.md` | `kernel/mcp.py` | subprocess、JSON-RPC、stdio、Protocol | 能连一个 stdio MCP server、列工具并接进 Loop |
 | 09 | `09-Skills.md` | `kernel/skills.py` | frontmatter、Path/rglob、subprocess | 三层渐进式披露生效，脚本可确定性执行 |
-| 10 | `10-子代理与多智能体.md` | 待建 `kernel/subagent.py` | 实例隔离、递归防护 | 子 Agent 有独立上下文，不污染主线 |
+| 10 ✅ | `10-子代理与多智能体.md` | ✅ `kernel/subagent.py`（spawn/fork 隔离 + 只回摘要 + 并发/递归防护 + 委派工具 + Harness 跨窗口续作） | ThreadPoolExecutor、闭包绑定、replace、JSON 状态文件 | 子 Agent 有独立上下文，主窗口只收摘要；能说清 Harness 为什么用 JSON 功能清单 |
 | 11 | `11-工程与确定性约束.md` | 待建 `kernel/guardrails.py` | 异常层级、白名单、风险分级 | 白名单外命令需要人工确认 |
 | 12 | `12-性能部署与评测.md` | 待建 `framework/api.py` | FastAPI、asyncio、基准测试 | 有 HTTP 接口和简单评测脚本 |
 | 13 | `13-前沿展望.md` | 阅读笔记 | 概念梳理 | 能说清当前方案的边界 |
@@ -113,7 +113,7 @@
 
 ---
 
-## 五、第 01–09 章怎么走（当前仓库范围）
+## 五、第 01–10 章怎么走（当前仓库范围）
 
 ### Day 1 — 先看一次调用（ch01）
 ```bash
@@ -222,6 +222,18 @@ AGENT_MODEL_NAME=glm-4.7
 ### Day 32 — 注册进 Loop 与选型（ch09）
 读 `build_skill_registry()`：四个工具都带 `skill` 枚举参数，幻觉技能名在 schema 校验阶段就被挡下；`SkillUseModel` 测试证明模型触发 `skill_load` 后 Loop 照常收敛。最后读教案 8.3 / 9.1.4 的决策与安全：够不着 → MCP，不会做 → Skills，常组合；只从可信来源安装技能，重点审计捆绑代码与「连接外部网络」的指令。
 
+### Day 33 — spawn：上下文隔离（ch10）
+读 `SubagentRunner._run_child()`：子代理是一个**全新的 AgentLoop**，history 是函数内局部变量，返回即销毁——主 Agent 只拿到 `SubagentResult.summary`，看不到子窗口的工具往返。对照 `test_main_loop_never_sees_child_tool_observations`：用记录型模型断言主窗口的消息里没有子代理的观察。读教案 10.0 的两笔账：性能 +90.2%，token ×15。
+
+### Day 34 — fork、递归与并发（ch10）
+读 `SubagentSpec.build_prompt()`：fork 把父窗口快照塞进 `PromptLayer.examples`（静态前缀），`tuple(inherited)` 保证父子历史分叉不共享。再读 `_run_child()` 的 `depth >= max_depth` 守卫与 `condense()` 摘要上限（教案 10.1.3 的 1000–2000 token）。`run_many()` 用 ThreadPoolExecutor + `executor.map` 保序，靠 `_lock` 记录并发峰值；对照 `test_run_many_respects_concurrency_limit`——用带延迟的模型桩证明上限真的生效。
+
+### Day 35 — 委派工具与闭包陷阱（ch10）
+读 `build_delegation_registry()`：把每个子代理注册成 `delegate_<name>` 工具，"派给谁"由模型决定（handoff 的最小实现）。重点看 handler 的默认参数 `_spec=spec`——for 循环里定义函数会 late-bind 到最后一个 spec，这是 Python 高频坑（Java lambda 没有）。对照 `test_delegation_handler_binds_each_spec`。
+
+### Day 36 — Harness 跨窗口续作（ch10）
+读 `FeatureList` / `ProgressLog` / `HarnessSession`：功能清单用 **JSON 且只允许改 `passes`**（`mark_passed()` 用 `replace` 生成新对象），进度日志追加写，`onboard()` 是新会话固定上手流程，`finish()` 用 `premature_victory` 拒绝过早宣布胜利。对应教案 10.2.2 的两 Agent 方案与 10.2.4 的上手清单。跑 `make run` 的第十章段，打开 `doc/ch10/` 看落盘的清单与进度——跨窗口记忆的本质是**把工作状态显式化为文件**，不靠模型记住。
+
 ---
 
 ## 六、Java 老手最容易踩的 Python 坑
@@ -241,7 +253,7 @@ AGENT_MODEL_NAME=glm-4.7
 
 ## 七、怎么判断自己学会了
 
-能不看代码回答这十一个问题，就说明 ch01-09 过关了：
+能不看代码回答这十三个问题，就说明 ch01-10 过关了：
 
 1. 一次 Agent 调用，消息列表里为什么会有 `role="tool"` 这种消息？谁写的？
 2. 模型返回 `finish_reason="tool_calls"` 时，Loop 接下来做哪三步？
@@ -254,5 +266,7 @@ AGENT_MODEL_NAME=glm-4.7
 9. 为什么 MCP 的工具列表要缓存、要分页、要命名空间？工具定义为什么不该全塞进上下文？
 10. Skills 的三层渐进式披露分别是什么？为什么说技能可捆绑的上下文量「实际上是无界的」？
 11. MCP 和 Skills 分别解决什么缺口？为什么技能脚本必须白名单 + 超时 + 防路径穿越？
+12. spawn 和 fork 分别怎么建子窗口？为什么子代理的完整历史不能回传给主 Agent？
+13. Harness 为什么用 JSON 功能清单而不是 Markdown？`finish()` 为什么要拒绝过早宣布胜利？
 
-前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。第 6 题在 `kernel/policy.py` 的 `clear_with_policy()` 与教案 7.3.5；第 7 题的答案一句话：**前者是框架自动折叠摘要，后者把读写决策交给模型自己**——教案 7.4.2 的结构化笔记。第 8、9 题在 `kernel/mcp.py` 与教案 8.2.2 / 8.2.4 / 8.2.7：一个 client 专属一个 server 才能隔离能力与缓存；工具清单属于 prompt 前缀，全量枚举既费 token 又毁缓存，所以按需加载 + 前缀隔离。第 10、11 题在 `kernel/skills.py` 与教案 9.1.2 / 9.1.3 / 8.3：元数据常驻、正文按任务加载、捆绑文件按需读取，正文与文件不必进窗口所以「实际上无界」；MCP 解决「够不着」、Skills 解决「不会做」，脚本是不可信输入的边界，必须白名单 + 防穿越 + 超时。
+前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。第 6 题在 `kernel/policy.py` 的 `clear_with_policy()` 与教案 7.3.5；第 7 题的答案一句话：**前者是框架自动折叠摘要，后者把读写决策交给模型自己**——教案 7.4.2 的结构化笔记。第 8、9 题在 `kernel/mcp.py` 与教案 8.2.2 / 8.2.4 / 8.2.7：一个 client 专属一个 server 才能隔离能力与缓存；工具清单属于 prompt 前缀，全量枚举既费 token 又毁缓存，所以按需加载 + 前缀隔离。第 10、11 题在 `kernel/skills.py` 与教案 9.1.2 / 9.1.3 / 8.3：元数据常驻、正文按任务加载、捆绑文件按需读取，正文与文件不必进窗口所以「实际上无界」；MCP 解决「够不着」、Skills 解决「不会做」，脚本是不可信输入的边界，必须白名单 + 防穿越 + 超时。第 12、13 题在 `kernel/subagent.py` 与教案 10.1 / 10.2：spawn 是全新 `[system, user]` 窗口、fork 把父快照当静态前缀，两者的 history 都是局部变量、返回只剩摘要——这是上下文隔离的核心；Harness 用 JSON 是因为模型更不容易重写它，且只暴露 `mark_passed()` 把写权限锁在 passes 字段，`finish()` 拒绝过早宣布胜利则对应教案 10.2.2 的 premature victory 失败模式。

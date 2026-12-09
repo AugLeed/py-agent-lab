@@ -8,7 +8,7 @@ import argparse
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="agentlab",
-        description="py-agent-lab：第 09 章 Skills + MCP + 三原语整合 + Agent Loop",
+        description="py-agent-lab：第 10 章 子代理 + Harness + Skills + MCP + Agent Loop",
     )
     parser.add_argument("question", nargs="?", help="要问模型的问题；不传则运行内置演示")
     args = parser.parse_args()

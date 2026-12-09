@@ -1,4 +1,4 @@
-"""第 09 章演示：Skills 三层渐进式披露 + MCP 协议栈 + 三原语整合 + Agent Loop。
+"""第 10 章演示：子代理隔离 + Harness 跨窗口续作 + Skills + MCP + Agent Loop。
 
 全部用 Mock 模式即可运行，不需要 API Key。
 演示用到的真实文件统一放在项目根的 doc/ 目录（见 doc/README.md），
@@ -45,6 +45,13 @@ from agentlab.kernel.policy import (
 from agentlab.kernel.prompt import PromptLayer, default_prompt
 from agentlab.kernel.protocol import ChatResponse, Message, ToolCall
 from agentlab.kernel.skills import SkillRegistry, build_skill_registry
+from agentlab.kernel.subagent import (
+    HarnessSession,
+    RecursionLimitError,
+    SubagentRunner,
+    SubagentSpec,
+    build_delegation_registry,
+)
 from agentlab.kernel.tool import (
     ToolRegistry,
     build_default_registry,
@@ -507,11 +514,120 @@ def show_skills() -> None:
     print(f"\n[6] 注册进 Loop 的工具：{tools.names()}")
 
 
+def show_subagents() -> None:
+    """展示第 10 章子代理：隔离、摘要、并发、委派、递归防护、Harness。"""
+    print("\n" + "=" * 60)
+    print("子代理与多智能体：架构层的上下文隔离（第 10 章）")
+    print("=" * 60)
+
+    # 子代理用固定 Mock，避免委派真模型产生额外 token 账单（教案 10.0 的 ×15 提醒）。
+    from agentlab.kernel.model import MockChatModel
+
+    mock = MockChatModel()
+    spec = SubagentSpec(
+        name="researcher",
+        system="你是研究员：只回结论，不要回原始抓取内容。可用工具：时间、计算器。",
+        tools=build_default_registry(),
+        max_steps=4,
+    )
+    runner = SubagentRunner(model=mock, max_concurrent=2, max_depth=2)
+
+    # 1) spawn：全新窗口，只有 [system, user]，子代理的工具往返不进主窗口。
+    spawned = runner.spawn(spec, "研究一下 MCP 协议")
+    print(f"\n[1] spawn 独立窗口：摘要 = {spawned.summary[:32]}")
+    print(f"    只回摘要 {spawned.tokens} 字符（steps={spawned.steps}），完整历史留在子窗口")
+
+    # 2) fork：继承父窗口快照（system + 快照 + 新任务），父子历史分叉不共享。
+    parent = [Message("user", "前情：我们在做上下文工程"),
+              Message("assistant", "已确认三原语")]
+    forked = runner.fork(spec, "接着分析子代理", inherited=parent)
+    print(f"\n[2] fork 继承快照：{len(parent)} 条父消息进静态前缀；摘要 = {forked.summary[:28]}")
+    print(f"    父列表仍是 {len(parent)} 条（快照复制，没被子窗口改写）")
+
+    # 3) 并发派发：结果按输入顺序返回，并发度受 max_concurrent 约束。
+    jobs = [(spec, f"现在几点？任务{i}") for i in range(3)]
+    results = runner.run_many(jobs)
+    print(f"\n[3] run_many 并发：{len(results)} 个任务，max_concurrent=2，"
+          f"顺序稳定 = {[r.summary[:8] for r in results]}")
+
+    # 4) 委派工具：把子代理注册成主 Agent 可调用的工具，由模型决定派给谁。
+    registry = build_delegation_registry(runner, [spec])
+    raw = registry.dispatch(ToolCall("d1", "delegate_researcher", {"task": "研究 Skills"}))
+    print(f"\n[4] 委派工具：{registry.names()} → {raw[:90]}")
+
+    # 5) 递归防护：深度到顶就拒绝，防"子代理再生子代理"无限套娃。
+    try:
+        runner.spawn(spec, "再派一层", depth=2)
+    except RecursionLimitError as exc:
+        print(f"\n[5] 递归防护：depth=2 被拒 → {exc.code}（{exc.message}）")
+
+    # 6) Harness：跨窗口续作。先重置 doc/ch10 的可写文件保证幂等。
+    _reset_harness_files()
+    harness = HarnessSession.open(DOC_ROOT / "ch10")
+    state = harness.onboard()
+    print("\n[6] Harness 上手：新会话固定四步")
+    print(f"    工作目录 = {Path(state['cwd']).name}/；进度 {len(state['recent_progress'])} 行；"
+          f"待办 {state['pending']} 项")
+    print(f"    下一个功能 = {state['next_feature']['id']} {state['next_feature']['description']}")
+    print(f"    init.sh 存在 = {state['init_script'] is not None}")
+
+    # 7) 过早宣布胜利被拒；一次只完成一个功能，进度与清单落盘。
+    verdict = harness.finish()
+    print(f"\n[7] 收尾检查：{verdict['error']} → 剩余 {verdict['pending']}")
+    print(f"    完成 F3 → {harness.complete_feature('F3', '委派链路已用测试钉住')}")
+    print(f"    完成 F4 → {harness.complete_feature('F4', '跨窗口续作已演练')}")
+    print(f"    再收尾 → {harness.finish()}；进度末行 = {harness.progress.tail()[-1]}")
+    print("    文件留在 doc/ch10/：feature_list.json + progress.txt，下个窗口直接读")
+
+
+def _reset_harness_files() -> None:
+    """把 doc/ch10 的功能清单与进度日志重置到初始态，保证演示幂等。
+
+    为什么重置：Harness 演示会标记功能完成、追加进度；不重置的话第二次运行
+    看到的就是"全完成"状态，看不出"一次只做一个功能"的过程。
+    init.sh 是只读样例，不动。
+    """
+    root = DOC_ROOT / "ch10"
+    root.mkdir(parents=True, exist_ok=True)
+    initial_features = [
+        {
+            "id": "F1",
+            "description": "搭建最小 Agent Loop：模型说 → 执行工具 → 观察回填 → 再问模型",
+            "passes": True,
+        },
+        {
+            "id": "F2",
+            "description": "接入工具层：严格 schema + 参数校验 + 错误自愈",
+            "passes": True,
+        },
+        {
+            "id": "F3",
+            "description": "接入子代理：委派独立子任务，主窗口只收精炼摘要",
+            "passes": False,
+        },
+        {
+            "id": "F4",
+            "description": "接入 Harness：功能清单 + 进度日志支持跨窗口续作",
+            "passes": False,
+        },
+    ]
+    (root / "feature_list.json").write_text(
+        json.dumps({"version": 1, "features": initial_features}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    (root / "progress.txt").write_text(
+        "[1] 初始化 Agent：搭好环境，展开功能清单，4 项全部标记 passes=false\n"
+        "[2] F1 完成：最小 Loop 三个不变量已验证；剩余 3 项\n"
+        "[3] F2 完成：严格 schema 与校验自愈已通过 22 项测试；剩余 2 项\n",
+        encoding="utf-8",
+    )
+
+
 def run_demo() -> None:
-    """内置演示：Loop + 工具 + 上下文 + 记忆 + 三原语 + MCP + Skills。"""
+    """内置演示：Loop + 工具 + 上下文 + 记忆 + 三原语 + MCP + Skills + 子代理 + Harness。"""
     model = model_from_env()
     print("=" * 60)
-    print("py-agent-lab · 第 09 章 Skills + MCP + 三原语整合 + Agent Loop")
+    print("py-agent-lab · 第 10 章 子代理 + Harness + Skills + MCP + Agent Loop")
     print("=" * 60)
     chat(model, "现在几点？", context=ContextWindow(keep_recent=1))
     print("\n" + "-" * 60)
@@ -524,6 +640,7 @@ def run_demo() -> None:
     show_memory_tools()
     show_mcp()
     show_skills()
+    show_subagents()
 
 
 if __name__ == "__main__":

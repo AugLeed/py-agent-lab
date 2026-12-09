@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "features": [
+    {
+      "id": "F1",
+      "description": "搭建最小 Agent Loop：模型说 → 执行工具 → 观察回填 → 再问模型",
+      "passes": true
+    },
+    {
+      "id": "F2",
+      "description": "接入工具层：严格 schema + 参数校验 + 错误自愈",
+      "passes": true
+    },
+    {
+      "id": "F3",
+      "description": "接入子代理：委派独立子任务，主窗口只收精炼摘要",
+      "passes": true
+    },
+    {
+      "id": "F4",
+      "description": "接入 Harness：功能清单 + 进度日志支持跨窗口续作",
+      "passes": true
+    }
+  ]
+}
