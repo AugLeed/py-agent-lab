@@ -1,0 +1,52 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./mvnw test)",
+      "Bash(python -m pytest -q)"
+    ],
+    "ask": [
+      "Bash(git push *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./secrets/**)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -m pytest -q 1>&2 || exit 2",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash doc/ch11/hooks/scan-secrets.sh",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo formatted",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

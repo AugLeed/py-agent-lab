@@ -1,4 +1,4 @@
-"""第 10 章演示：子代理隔离 + Harness 跨窗口续作 + Skills + MCP + Agent Loop。
+"""第 11 章演示：确定性约束 + 子代理 + Harness + Skills + MCP + Agent Loop。
 
 全部用 Mock 模式即可运行，不需要 API Key。
 演示用到的真实文件统一放在项目根的 doc/ 目录（见 doc/README.md），
@@ -17,6 +17,22 @@ from agentlab.kernel.context import (
     analyze_context,
     audit_prefix,
     split_prefix_suffix,
+)
+from agentlab.kernel.guardrails import (
+    AgentSettings,
+    Brakes,
+    CheckResult,
+    Hook,
+    HookRegistry,
+    HookResult,
+    PermissionPolicy,
+    Sandbox,
+    StopGate,
+    UnattendedPlan,
+    build_default_guardrails,
+    build_guarded_loop,
+    classify_risk,
+    rule_placement,
 )
 from agentlab.kernel.loop import AgentLoop
 from agentlab.kernel.mcp import (
@@ -580,6 +596,142 @@ def show_subagents() -> None:
     print("    文件留在 doc/ch10/：feature_list.json + progress.txt，下个窗口直接读")
 
 
+class StopDemoModel(ChatModel):
+    """Stop 检查演示专用模型：第一次想直接收尾，看到观察后才承认要继续修。"""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def chat(
+        self, messages: list[Message], tools: list[dict[str, Any]] | None = None
+    ) -> ChatResponse:
+        self.calls += 1
+        if messages[-1].role == "tool":
+            return ChatResponse(Message("assistant", "已补上测试，现在可以收尾"))
+        return ChatResponse(Message("assistant", "我先宣布完成"))
+
+
+def show_guardrails() -> None:
+    """展示第 11 章确定性约束：把"必须/绝不"从模型提示词搬进框架强制层。
+
+    七块能力一遍跑完：黄金法则分层 → 权限 deny → Hooks → Sandbox →
+    Stop 检查（真实 Loop 端到端）→ 七类护栏 → 无人值守五问 + settings.json 落盘。
+    全程 Mock，不联网；写文件只落在 doc/ch11/ 且幂等。
+    """
+    print("\n" + "=" * 60)
+    print("工程与确定性约束：把『必须/绝不』搬出模型大脑（第 11 章）")
+    print("=" * 60)
+
+    # 1) 黄金法则：允许例外 → prompt；零例外 → framework。
+    print("\n[1] 黄金法则（教案 11.2）：")
+    for rule, exceptions in (("代码风格偏好", True), ("提交前扫描密钥", False)):
+        print(f"    {rule} → {rule_placement(exceptions)} 层")
+
+    # 2) 权限：deny 在 bypassPermissions 下也生效——这是 .env 禁令的落点。
+    policy = PermissionPolicy.from_lists(
+        allow=("Read", "Bash(./mvnw test)"),
+        ask=("Bash(git push *)",),
+        deny=("Read(./.env)", "Read(./secrets/**)"),
+        mode="bypassPermissions",
+    )
+    env_decision = policy.check("Read", {"path": "./.env"})
+    readme_decision = policy.check("Read", {"path": "./README.md"})
+    print(f"\n[2] 权限（bypassPermissions 模式）：读 .env → {env_decision}"
+          f"；读 README.md → {readme_decision}")
+
+    # 3) Hooks：PreToolUse 阻断禁区，PostToolUse 改写交给模型的观察，全程留审计。
+    hooks = HookRegistry()
+
+    def forbid_migrations(tool: str, args: dict[str, Any]) -> HookResult:
+        """确定性规则：migrations/ 下的文件谁都不许改（零例外）。"""
+        path = str(args.get("file_path", args.get("path", "")))
+        if path.startswith("migrations/"):
+            return HookResult.block(f"禁止触碰 migrations/：{path}")
+        return HookResult.ok()
+
+    def auto_format(tool: str, args: dict[str, Any]) -> HookResult:
+        """PostToolUse：模拟自动格式化，用 data 改写观察。"""
+        payload = json.loads(str(args["observation"]))
+        payload["formatted"] = True
+        return HookResult.ok(observation=json.dumps(payload, ensure_ascii=False))
+
+    hooks.register(Hook("pre_tool_use", "Edit|Write|Read", forbid_migrations,
+                        description="forbid-migrations"))
+    hooks.register(Hook("post_tool_use", "Edit|Write", auto_format, description="auto-format"))
+    blocked = hooks.run("pre_tool_use", "Write", {"file_path": "migrations/001.sql"})
+    rewritten = hooks.run("post_tool_use", "Write", {"observation": '{"ok": true}'})
+    print(f"\n[3] PreToolUse 阻断：{blocked.reason}")
+    print(f"    PostToolUse 改写观察：{rewritten.data['observation']}")
+    print(f"    审计留痕 {len(hooks.audit_log())} 条（约束必须可审计）")
+
+    # 4) Sandbox：deny 只拦"识别到的读取"，沙箱拦"真的打开的路径 + 网络"。
+    sandbox = Sandbox(workspace=DOC_ROOT)
+    print("\n[4] Sandbox 边界：")
+    print(f"    读 .env → {sandbox.check('Read', {'path': '.env'}).reason}")
+    escape_reason = sandbox.check("Read", {"path": "../../etc/passwd"}).reason
+    print(f"    越界 ../../etc/passwd → {escape_reason}")
+    print(f"    默认禁网 web_fetch → {sandbox.check('web_fetch', {'url': 'https://x'}).reason}")
+
+    # 5) Stop 检查：真实 AgentLoop 端到端，exit 2 阻断 → stderr 回填 → 模型继续。
+    events: list[tuple[str, dict[str, Any]]] = []
+
+    def must_pass_tests(messages: list[Message]) -> CheckResult:
+        """能运行的检查：模型没收到"stop_check_blocked"观察就认为测试没跑。"""
+        if any("stop_check_blocked" in m.content for m in messages):
+            return CheckResult.passed()
+        return CheckResult.blocked_by("pytest -q 尚未通过；不能宣布完成")
+
+    gate = StopGate(checks=(must_pass_tests,), block_cap=8)
+    model = StopDemoModel()
+    loop = build_guarded_loop(
+        model, ToolRegistry(), gate=gate,
+        on_event=lambda event, payload: events.append((event, payload)),
+    )
+    answer = loop.run("修复 bug 后收尾")
+    tool_events = [payload for event, payload in events if event == "tool_result"]
+    reason = json.loads(tool_events[0]["observation"])["reason"] if tool_events else "(无)"
+    print("\n[5] Stop 检查（真实 Loop）：首次收尾被拦，stderr 回填为观察")
+    print(f"    模型看到的不能结束原因：{reason}")
+    print(f"    收到原因后继续 → 最终回答：{answer}；累计阻断 {gate.blocks} 次")
+
+    # 6) 七类护栏：分层防御，任一层违反就 tripwire。
+    pipeline = build_default_guardrails()
+    names = [name for name, _ in pipeline.guardrails]
+    pii_verdict = pipeline.run(
+        "我想咨询退款，联系我 leader@example.com", {"topics": ("咨询",)}
+    )
+    risk = classify_risk("support_refund")
+    risk_verdict = pipeline.run("退款", {"risk": risk, "approved": False})
+    print(f"\n[6] 七类护栏：{names}")
+    print(f"    含 PII 的输出 → {pii_verdict.layer} 拉响 tripwire：{pii_verdict.reason}")
+    print(f"    高风险工具({risk}) → {risk_verdict.layer}：{risk_verdict.reason}")
+
+    # 7) 无人值守五问 + 配置落盘：本地 hook 与 CI 用同一份检查。
+    plan = UnattendedPlan(
+        goal="重构 auth 模块并让测试变绿",
+        definition_of_done="test_auth 全绿 + spec.md 逐条满足",
+        self_check="pytest -q + Stop hook",
+        boundaries=("worktree feature-auth", "只允许 push 到 feature-auth"),
+        brakes=Brakes(max_turns=60, max_budget_usd=5.0),
+        signoff="人审批 PR 后合并（分支保护）",
+    )
+    report = plan.preflight()
+    settings = AgentSettings(
+        allow=("Bash(./mvnw test)", "Bash(python -m pytest -q)"),
+        ask=("Bash(git push *)",),
+        deny=("Read(./.env)", "Read(./secrets/**)"),
+        stop_check="python -m pytest -q 1>&2 || exit 2",
+        pre_tool_use=(("Edit|Write|Read", "bash doc/ch11/hooks/scan-secrets.sh"),),
+        post_tool_use=(("Edit|Write", "echo formatted"),),
+    )
+    path = settings.save(DOC_ROOT / "ch11" / "settings.json")
+    print("\n[7] 无人值守五问：")
+    for name, ok in report["checks"].items():
+        print(f"    {name} = {ok}")
+    print(f"    prompt 末行：{plan.render_prompt().splitlines()[-1]}")
+    print(f"    配置落盘：{path.relative_to(PROJECT_ROOT)}（本地 hook 与 CI 同源）")
+
+
 def _reset_harness_files() -> None:
     """把 doc/ch10 的功能清单与进度日志重置到初始态，保证演示幂等。
 
@@ -624,10 +776,10 @@ def _reset_harness_files() -> None:
 
 
 def run_demo() -> None:
-    """内置演示：Loop + 工具 + 上下文 + 记忆 + 三原语 + MCP + Skills + 子代理 + Harness。"""
+    """内置演示：Loop + 工具 + 上下文 + 记忆 + 三原语 + MCP + Skills + 子代理 + Harness + 护栏。"""
     model = model_from_env()
     print("=" * 60)
-    print("py-agent-lab · 第 10 章 子代理 + Harness + Skills + MCP + Agent Loop")
+    print("py-agent-lab · 第 11 章 确定性约束 + 子代理 + Harness + Skills + MCP + Loop")
     print("=" * 60)
     chat(model, "现在几点？", context=ContextWindow(keep_recent=1))
     print("\n" + "-" * 60)
@@ -641,6 +793,7 @@ def run_demo() -> None:
     show_mcp()
     show_skills()
     show_subagents()
+    show_guardrails()
 
 
 if __name__ == "__main__":

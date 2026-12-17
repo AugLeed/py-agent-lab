@@ -99,7 +99,7 @@
 | 08 | `08-MCP.md` | `kernel/mcp.py` | subprocess、JSON-RPC、stdio、Protocol | 能连一个 stdio MCP server、列工具并接进 Loop |
 | 09 | `09-Skills.md` | `kernel/skills.py` | frontmatter、Path/rglob、subprocess | 三层渐进式披露生效，脚本可确定性执行 |
 | 10 ✅ | `10-子代理与多智能体.md` | ✅ `kernel/subagent.py`（spawn/fork 隔离 + 只回摘要 + 并发/递归防护 + 委派工具 + Harness 跨窗口续作） | ThreadPoolExecutor、闭包绑定、replace、JSON 状态文件 | 子 Agent 有独立上下文，主窗口只收摘要；能说清 Harness 为什么用 JSON 功能清单 |
-| 11 | `11-工程与确定性约束.md` | 待建 `kernel/guardrails.py` | 异常层级、白名单、风险分级 | 白名单外命令需要人工确认 |
+| 11 ✅ | `11-工程与确定性约束.md` | ✅ `kernel/guardrails.py`（权限 allow/ask/deny + Hooks + Sandbox + Stop 检查 + 七类护栏 + 无人值守五问 + settings 渲染） | 异常层级、白名单、风险分级、装饰器模式、frozen dataclass | 白名单外命令需要人工确认；Stop 检查能拦住"过早宣布完成" |
 | 12 | `12-性能部署与评测.md` | 待建 `framework/api.py` | FastAPI、asyncio、基准测试 | 有 HTTP 接口和简单评测脚本 |
 | 13 | `13-前沿展望.md` | 阅读笔记 | 概念梳理 | 能说清当前方案的边界 |
 | 附录 | `附录-术语速查路径.md` | 随时查 | 术语表 | 遇到术语就查，不硬记 |
@@ -113,7 +113,7 @@
 
 ---
 
-## 五、第 01–10 章怎么走（当前仓库范围）
+## 五、第 01–11 章怎么走（当前仓库范围）
 
 ### Day 1 — 先看一次调用（ch01）
 ```bash
@@ -234,6 +234,15 @@ AGENT_MODEL_NAME=glm-4.7
 ### Day 36 — Harness 跨窗口续作（ch10）
 读 `FeatureList` / `ProgressLog` / `HarnessSession`：功能清单用 **JSON 且只允许改 `passes`**（`mark_passed()` 用 `replace` 生成新对象），进度日志追加写，`onboard()` 是新会话固定上手流程，`finish()` 用 `premature_victory` 拒绝过早宣布胜利。对应教案 10.2.2 的两 Agent 方案与 10.2.4 的上手清单。跑 `make run` 的第十章段，打开 `doc/ch10/` 看落盘的清单与进度——跨窗口记忆的本质是**把工作状态显式化为文件**，不靠模型记住。
 
+### Day 37 — 确定性 vs 非确定性（ch11）
+读 `rule_placement()` 与教案 11.2 的表格：**「允许例外」的规则给模型判断（prompt/CLAUDE.md），「零例外」的规则搬进框架强制层（hooks/deny/sandbox/测试/CI）**。这是全书最重要的判断框架之一——先问自己"这条规则有合理例外吗"，再决定写在哪。对照 `test_rule_placement_golden_rule`。
+
+### Day 38 — 权限 deny 与 Sandbox 双保险（ch11）
+读 `PermissionPolicy.check()`：顺序是 **deny 先判且无视 mode → allow → ask → 默认拒绝**。教案 11.4.2 的关键事实是 `deny` 在 `bypassPermissions` 下也生效，所以 `.env` 禁令必须放这里。再读 `Sandbox.check()`——deny 只拦"识别到的读取"（`cat .env`），拦不住"脚本真的打开文件"，所以要 OS 级沙箱兜底。对照 `test_deny_wins_in_every_permission_mode` 与 `test_sandbox_blocks_path_traversal`。
+
+### Day 39 — Hooks、Stop 检查与七类护栏（ch11）
+读 `HookRegistry.run()` 的 `on_failure="block"`（hook 自己崩了也要挡，fail-closed），以及 `GuardedToolRegistry.dispatch()` 的门禁顺序：权限 → 沙箱 → PreToolUse → 第 04 章校验+handler → PostToolUse。重点读 `StopHookModel.chat()` + `build_stop_check_tool()`：模型想收尾时先跑检查，exit 2 就**伪造一次工具调用**把 stderr 回填成观察，Loop 一行不改却实现了 Stop hook 的阻断——对照 `test_build_guarded_loop_stop_hook_end_to_end` 看这个闭环。最后读 `build_default_guardrails()` 的七层链与 `TripwireError`（违反即中断），以及 `UnattendedPlan.preflight()` 的五问体检。Java 类比：整套就是 FilterChain + HandlerInterceptor + 门禁。
+
 ---
 
 ## 六、Java 老手最容易踩的 Python 坑
@@ -253,7 +262,7 @@ AGENT_MODEL_NAME=glm-4.7
 
 ## 七、怎么判断自己学会了
 
-能不看代码回答这十三个问题，就说明 ch01-10 过关了：
+能不看代码回答这十五个问题，就说明 ch01-11 过关了：
 
 1. 一次 Agent 调用，消息列表里为什么会有 `role="tool"` 这种消息？谁写的？
 2. 模型返回 `finish_reason="tool_calls"` 时，Loop 接下来做哪三步？
@@ -268,5 +277,7 @@ AGENT_MODEL_NAME=glm-4.7
 11. MCP 和 Skills 分别解决什么缺口？为什么技能脚本必须白名单 + 超时 + 防路径穿越？
 12. spawn 和 fork 分别怎么建子窗口？为什么子代理的完整历史不能回传给主 Agent？
 13. Harness 为什么用 JSON 功能清单而不是 Markdown？`finish()` 为什么要拒绝过早宣布胜利？
+14. 「提交前必须扫描密钥」属于确定性还是非确定性规则？为什么不能只写进 CLAUDE.md？
+15. Stop hook 的 exit 2 是怎么"不改 Loop 一行"就阻止 Agent 收尾的？为什么阻断要有上限？
 
-前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。第 6 题在 `kernel/policy.py` 的 `clear_with_policy()` 与教案 7.3.5；第 7 题的答案一句话：**前者是框架自动折叠摘要，后者把读写决策交给模型自己**——教案 7.4.2 的结构化笔记。第 8、9 题在 `kernel/mcp.py` 与教案 8.2.2 / 8.2.4 / 8.2.7：一个 client 专属一个 server 才能隔离能力与缓存；工具清单属于 prompt 前缀，全量枚举既费 token 又毁缓存，所以按需加载 + 前缀隔离。第 10、11 题在 `kernel/skills.py` 与教案 9.1.2 / 9.1.3 / 8.3：元数据常驻、正文按任务加载、捆绑文件按需读取，正文与文件不必进窗口所以「实际上无界」；MCP 解决「够不着」、Skills 解决「不会做」，脚本是不可信输入的边界，必须白名单 + 防穿越 + 超时。第 12、13 题在 `kernel/subagent.py` 与教案 10.1 / 10.2：spawn 是全新 `[system, user]` 窗口、fork 把父快照当静态前缀，两者的 history 都是局部变量、返回只剩摘要——这是上下文隔离的核心；Harness 用 JSON 是因为模型更不容易重写它，且只暴露 `mark_passed()` 把写权限锁在 passes 字段，`finish()` 拒绝过早宣布胜利则对应教案 10.2.2 的 premature victory 失败模式。
+前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。第 6 题在 `kernel/policy.py` 的 `clear_with_policy()` 与教案 7.3.5；第 7 题的答案一句话：**前者是框架自动折叠摘要，后者把读写决策交给模型自己**——教案 7.4.2 的结构化笔记。第 8、9 题在 `kernel/mcp.py` 与教案 8.2.2 / 8.2.4 / 8.2.7：一个 client 专属一个 server 才能隔离能力与缓存；工具清单属于 prompt 前缀，全量枚举既费 token 又毁缓存，所以按需加载 + 前缀隔离。第 10、11 题在 `kernel/skills.py` 与教案 9.1.2 / 9.1.3 / 8.3：元数据常驻、正文按任务加载、捆绑文件按需读取，正文与文件不必进窗口所以「实际上无界」；MCP 解决「够不着」、Skills 解决「不会做」，脚本是不可信输入的边界，必须白名单 + 防穿越 + 超时。第 12、13 题在 `kernel/subagent.py` 与教案 10.1 / 10.2：spawn 是全新 `[system, user]` 窗口、fork 把父快照当静态前缀，两者的 history 都是局部变量、返回只剩摘要——这是上下文隔离的核心；Harness 用 JSON 是因为模型更不容易重写它，且只暴露 `mark_passed()` 把写权限锁在 passes 字段，`finish()` 拒绝过早宣布胜利则对应教案 10.2.2 的 premature victory 失败模式。第 14、15 题在 `kernel/guardrails.py` 与教案 11.2 / 11.4 / 11.10：扫描密钥是「零例外」规则，必须放确定性层（hook + `onFailure: block`），写进 CLAUDE.md 只是让模型"尽量记得"，它会忘、会绕；Stop hook 的 exit 2 由 `StopHookModel.chat()` 翻译成一次 `stop_check` 工具调用，Loop 照常 dispatch 把 stderr 当观察回填，模型看到原因就继续干活——Loop 的三个不变量一个没破；阻断上限（教案的 8 次）防止检查永远不过时 Agent 无限重试烧钱，到顶就放行本轮但保留原因。

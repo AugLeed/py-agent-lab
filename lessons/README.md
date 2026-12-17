@@ -2,7 +2,7 @@
 
 > 每完成一章，把状态改成 `[x]`，并在笔记栏写一句你自己总结的话。
 > 教案在 `../toyharness/docs/md/`，Python 代码在 `../src/agentlab/`。
-> **当前仓库保留第 01–10 章的代码**；学到哪一章，就把那一章的代码加回来。
+> **当前仓库保留第 01–11 章的代码**；学到哪一章，就把那一章的代码加回来。
 
 | 章 | 练习任务 | 状态 | 我的笔记 |
 |---|---|---|---|
@@ -16,7 +16,7 @@
 | 08 MCP | 给 weather server 加一个工具；用 `McpHost(enabled=("weather",))` 观察渐进式发现；把 `build_code_api_index()` 接到一个真实文件树 | [x] | 已实现 kernel/mcp.py（JSON-RPC + stdio/进程内传输 + 三原语 + Host/Client + 命名空间桥接 + 代码 API 索引）+ test_ch08.py |
 | 09 Skills | 给 pdf 技能加一个捆绑脚本；调 `status()` 看披露节省；验证 `../../etc/passwd` 被挡下 | [x] | 已实现 kernel/skills.py（frontmatter + 三层披露 + 确定性脚本 + 路径防护 + 工具注册）+ test_ch09.py |
 | 10 子代理与多智能体 | 调 `SubagentRunner.spawn/fork` 看主窗口只收摘要；把 `max_concurrent` 调到 1 对比；给委派工具加一个子代理；跑 Harness 的 onboard → finish 流程 | [ ] | 已实现 kernel/subagent.py（spawn/fork 隔离 + 只回摘要 + 并发/递归防护 + 委派工具 + Harness 功能清单/进度日志）+ test_ch10.py |
-| 11 工程与确定性约束 | 建 `kernel/guardrails.py`，命令白名单 | [ ] | |
+| 11 工程与确定性约束 | 改 `PermissionPolicy` 的 deny 列表看 .env 被挡；给 `HookRegistry` 加一条 PostToolUse 改写观察；把 `StopGate.block_cap` 调到 1 看防死循环；跑 UnattendedPlan.preflight() 看五问体检 | [ ] | 已实现 kernel/guardrails.py（权限 allow/ask/deny + Hooks + Sandbox + Stop 检查 + 七类护栏 + 无人值守五问 + settings 渲染）+ test_ch11.py |
 | 12 性能部署与评测 | 建 `framework/api.py`（FastAPI）+ 评测脚本 | [ ] | |
 | 13 前沿展望 | 写一页读书笔记：当前 Agent 的边界在哪 | [ ] | |
 
