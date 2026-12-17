@@ -42,8 +42,14 @@ class Message:
 
 @dataclass
 class ChatResponse:
-    """模型一次返回的完整结果。"""
+    """模型一次返回的完整结果。
+
+    第 12 章新增 ``input_transformations``：服务端给出的输入变换列表，
+    其中的 prefix_mismatch 用来做上线前审计（教案 12.11）。
+    有默认值，所以前面所有章节构造 ChatResponse 的代码都不用改。
+    """
 
     message: Message
     finish_reason: FinishReason = "stop"
     usage: dict[str, int] = field(default_factory=dict)
+    input_transformations: list[dict[str, Any]] = field(default_factory=list)

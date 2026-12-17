@@ -1,4 +1,4 @@
-"""手写内核层：第 01–11 章。
+"""手写内核层：第 01–12 章。
 
 - protocol.py  消息 / 工具调用 / 响应协议三件套
 - model.py     模型抽象 + MockChatModel + 手写 OpenAI 客户端
@@ -18,6 +18,10 @@
 - guardrails.py 确定性约束：权限 allow/ask/deny（deny 全模式生效）/ Hooks 前后置 +
              onFailure block / Sandbox 路径与网络边界 / Stop 检查（exit 2 + 上限）/
              七类分层护栏 + tripwire / 无人值守五问与刹车 / settings.json 渲染
+- performance.py 性能部署：模型路由 / effort 与 configuration_update / PTCC 大结果源头挡出窗口 /
+             Meter 缓存+成本+prefix_mismatch 审计 / MeteringModel 装饰器 / 429/503 退避与 403 不重试
+- evaluation.py  评测体系：EvalCase / 断言与 LLM 裁判 / 五组对照实验 /
+             InfraConfig 冻结环境 / EvalRunner 可 diff 报告 / 读表决策规则
 
 这一层的目标：看懂一次 chat 调用的协议、模型如何在循环里调工具，
 如何用 system 提示词给 Loop 定行为边界、如何把工具从"能调"做到"调得好"，
@@ -26,6 +30,7 @@
 如何按 profiling 结果组合三原语、让模型自主读写结构化笔记，
 如何用 MCP 把外部工具标准化接入、用 Skills 把程序性知识按需注入，
 以及如何把独立工作隔离进子窗口、靠文件状态跨窗口续作，
-以及如何把「必须/绝不」的规则从模型大脑搬进框架强制层（护栏不是提示词）——
-协议分层、知识分层、上下文分层、安全分层，Loop 一行不改。
+以及如何把「必须/绝不」的规则从模型大脑搬进框架强制层（护栏不是提示词），
+以及如何先建立可复现基线、再按数据调配置（性能与评测）——
+协议分层、知识分层、上下文分层、安全分层、度量分层，Loop 一行不改。
 """

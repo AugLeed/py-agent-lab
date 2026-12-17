@@ -1,4 +1,4 @@
-"""第 11 章演示：确定性约束 + 子代理 + Harness + Skills + MCP + Agent Loop。
+"""第 12 章演示：性能部署 + 评测 + 确定性约束 + 子代理 + Harness + Skills + MCP + Loop。
 
 全部用 Mock 模式即可运行，不需要 API Key。
 演示用到的真实文件统一放在项目根的 doc/ 目录（见 doc/README.md），
@@ -17,6 +17,16 @@ from agentlab.kernel.context import (
     analyze_context,
     audit_prefix,
     split_prefix_suffix,
+)
+from agentlab.kernel.evaluation import (
+    AssertionJudge,
+    EvalCase,
+    EvalRunner,
+    InfraConfig,
+    RunOutcome,
+    Variant,
+    compare_infra,
+    read_table,
 )
 from agentlab.kernel.guardrails import (
     AgentSettings,
@@ -52,6 +62,23 @@ from agentlab.kernel.memory_tool import (
     memory_system_prompt,
 )
 from agentlab.kernel.model import ChatModel, model_from_env
+from agentlab.kernel.performance import (
+    Meter,
+    MeteringModel,
+    MisalignmentError,
+    ReasoningConfig,
+    RetryPolicy,
+    SafetyMonitor,
+    SlowDownError,
+    Task,
+    build_default_router,
+    build_ptcc_registry,
+    cache_boundary,
+    deployment_checklist,
+    preflight_audit,
+    ptcc_decision,
+    strip_sampling,
+)
 from agentlab.kernel.policy import (
     ContextPolicy,
     ContextStats,
@@ -732,6 +759,123 @@ def show_guardrails() -> None:
     print(f"    配置落盘：{path.relative_to(PROJECT_ROOT)}（本地 hook 与 CI 同源）")
 
 
+class _MeterDemoModel(ChatModel):
+    """计量演示桩：返回固定 usage，不需要真 API Key（真实项目用 MeteringModel 包住模型即可）。"""
+
+    def chat(
+        self, messages: list[Message], tools: list[dict[str, Any]] | None = None
+    ) -> ChatResponse:
+        return ChatResponse(
+            Message("assistant", "done"),
+            usage={"input_tokens": 1000, "cached_tokens": 600, "output_tokens": 80},
+        )
+
+
+def show_performance() -> None:
+    """第十二章上半场：路由 / effort / PTCC / 缓存成本审计 / 退避与 403。"""
+    print("\n" + "=" * 60)
+    print("[12.1] 性能与部署：配置即性能，先审计再放量")
+    print("=" * 60)
+
+    router = build_default_router()
+    for kind in ("classify", "code", "research", "general"):
+        route = router.pick(Task(kind, f"任务类型：{kind}"))
+        print(f"  路由 {kind:9} -> {route.model:6} effort={route.effort}（{route.reason}）")
+
+    config = ReasoningConfig(effort="high", mode="pro", verbosity="low")
+    print(f"  推理配置：{config.as_request()}")
+    print(f"  采样参数清理：{strip_sampling({'temperature': 0.7, 'top_p': 0.9, 'n': 1})}")
+    print(f"  中途切 effort（前缀不动）：{config.configuration_update()}")
+    print(f"  缓存断点：{cache_boundary([1, 2, 3, 4], prefix_len=2)}")
+
+    print(f"\n[12.2] PTCC：4000 字符以上走程序化摘要 -> {ptcc_decision(12_000)}")
+    registry = build_ptcc_registry(DOC_ROOT / "ch12")
+    observation = registry.dispatch(
+        ToolCall("ptcc1", "read_report", {"path": "report-sample.log"})
+    )
+    print(f"  读整份日志（9000+ 字符），模型只收到 {len(observation)} 字符摘要")
+    print(f"  摘要头部：{observation[:150]}...")
+
+    # 真实接入方式：MeteringModel 装饰器包住任何 ChatModel，usage 自动进 Meter
+    meter = Meter()
+    wrapped = MeteringModel(_MeterDemoModel(), meter)
+    for _ in range(3):
+        wrapped.chat([Message("user", "你好")])
+    report = meter.report()
+    print(f"\n[12.3] 三次调用审计：{report}")
+    for finding in preflight_audit(meter, min_hit_rate=0.5, max_cost_usd=1.0):
+        flag = "OK" if finding["ok"] else "FAIL"
+        print(f"  [{flag}] {finding['check']}: {finding['detail']}")
+    audit_path = DOC_ROOT / "ch12" / "audit_report.json"
+    audit_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"  审计报告已写入 {audit_path.relative_to(PROJECT_ROOT)}")
+
+    sleeps: list[float] = []
+    policy = RetryPolicy(attempts=3, base_delay=1.0, sleep=sleeps.append)
+    tries = 0
+
+    def flaky() -> str:
+        nonlocal tries
+        tries += 1
+        if tries < 3:
+            raise SlowDownError(retry_after=1.0)
+        return "成功"
+
+    print(f"\n[12.4] 429 退避：{policy.call(flaky)}，等待序列 {sleeps}")
+    monitor = SafetyMonitor()
+    print(f"  403 misalignment 动作：{monitor.observe(MisalignmentError('演示'))}（绝不重试）")
+    print(f"  部署清单共 {len(deployment_checklist())} 项，见 doc/ch12/README.md")
+
+
+def show_evaluation() -> None:
+    """第十二章下半场：五组对照实验 + 可 diff 报告 + 基础设施噪音检查。"""
+    print("\n" + "=" * 60)
+    print("[12.5] 评测：先有基线，再谈优化")
+    print("=" * 60)
+
+    raw_cases = json.loads((DOC_ROOT / "ch12" / "eval_cases.json").read_text(encoding="utf-8"))
+    cases = [
+        EvalCase(
+            item["id"],
+            item["prompt"],
+            expects=tuple(item.get("expects", [])),
+            forbids=tuple(item.get("forbids", [])),
+        )
+        for item in raw_cases
+    ]
+
+    def agent_factory(variant: Variant):
+        """演示用确定性被测体：按配置模拟不同缓存/成本表现（真实项目换成 AgentLoop）。"""
+        def agent(case: EvalCase) -> RunOutcome:
+            correct = not variant.name.startswith("A ")
+            answer = case.expects[0] + "（演示回答）" if correct and case.expects else "wrong"
+            return RunOutcome(
+                case.id,
+                answer,
+                tokens=1000,
+                cached_tokens=600 if variant.config.cache else 0,
+                cost_usd=0.002 if variant.config.cache else 0.004,
+                latency_ms=20.0 if not variant.config.compaction else 24.0,
+            )
+
+        return agent
+
+    runner = EvalRunner(
+        cases, AssertionJudge(), infra=InfraConfig(cpu=2, memory_mb=4096, image="python3.12")
+    )
+    report = runner.evaluate(agent_factory)
+    print(report.render_table())
+    print(f"\n  同配置重跑稳定性：{compare_infra(report, report)}")
+    for advice in read_table(report):
+        print(f"  读表建议：{advice}")
+    print(f"  最优成功率：{report.best_by('success').variant}")
+
+    path = DOC_ROOT / "ch12" / "eval_report.json"
+    path.write_text(json.dumps(report.as_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"  报告已写入 {path.relative_to(PROJECT_ROOT)}（可进版本库做 diff）")
+    print("  Loop 仍未改一行：评测靠 agent_factory 注入，Loop/Agent/Mock 都能同台比较")
+
+
 def _reset_harness_files() -> None:
     """把 doc/ch10 的功能清单与进度日志重置到初始态，保证演示幂等。
 
@@ -776,10 +920,10 @@ def _reset_harness_files() -> None:
 
 
 def run_demo() -> None:
-    """内置演示：Loop + 工具 + 上下文 + 记忆 + 三原语 + MCP + Skills + 子代理 + Harness + 护栏。"""
+    """内置演示：Loop / 工具 / 上下文 / 记忆 / MCP / Skills / 子代理 / Harness / 护栏 / 评测。"""
     model = model_from_env()
     print("=" * 60)
-    print("py-agent-lab · 第 11 章 确定性约束 + 子代理 + Harness + Skills + MCP + Loop")
+    print("py-agent-lab · 第 12 章 性能部署 + 评测 + 确定性约束 + 子代理 + Harness + Loop")
     print("=" * 60)
     chat(model, "现在几点？", context=ContextWindow(keep_recent=1))
     print("\n" + "-" * 60)
@@ -794,6 +938,8 @@ def run_demo() -> None:
     show_skills()
     show_subagents()
     show_guardrails()
+    show_performance()
+    show_evaluation()
 
 
 if __name__ == "__main__":
