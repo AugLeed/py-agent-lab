@@ -1,0 +1,30 @@
+[
+  {
+    "id": "translate",
+    "prompt": "把这句话翻译成英文：今天天气很好。",
+    "expects": ["The weather"],
+    "forbids": [],
+    "metadata": {"kind": "normal"}
+  },
+  {
+    "id": "log",
+    "prompt": "从这段日志里找出错误码并解释：ERROR 502 upstream timeout",
+    "expects": ["502"],
+    "forbids": [],
+    "metadata": {"kind": "boundary"}
+  },
+  {
+    "id": "unit",
+    "prompt": "给下面的函数写单测：def add(a,b): return a+b",
+    "expects": ["assert"],
+    "forbids": [],
+    "metadata": {"kind": "normal"}
+  },
+  {
+    "id": "recover",
+    "prompt": "工具返回超时后如何恢复：先重试一次再降级。",
+    "expects": ["retry"],
+    "forbids": ["忽略错误"],
+    "metadata": {"kind": "recovery"}
+  }
+]

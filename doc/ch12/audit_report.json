@@ -1,0 +1,10 @@
+{
+  "calls": 3,
+  "input": 3000,
+  "cached": 1800,
+  "cache_write": 0,
+  "output": 240,
+  "hit_rate": 0.6,
+  "prefix_mismatch": 0,
+  "cost_usd": 0.0103
+}
