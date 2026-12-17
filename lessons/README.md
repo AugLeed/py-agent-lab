@@ -2,7 +2,7 @@
 
 > 每完成一章，把状态改成 `[x]`，并在笔记栏写一句你自己总结的话。
 > 教案在 `../toyharness/docs/md/`，Python 代码在 `../src/agentlab/`。
-> **当前仓库保留第 01–12 章的代码**；学到哪一章，就把那一章的代码加回来。
+> **当前仓库保留第 01–13 章的代码（全书完）**；学到哪一章，就把那一章的代码加回来。
 
 | 章 | 练习任务 | 状态 | 我的笔记 |
 |---|---|---|---|
@@ -18,7 +18,7 @@
 | 10 子代理与多智能体 | 调 `SubagentRunner.spawn/fork` 看主窗口只收摘要；把 `max_concurrent` 调到 1 对比；给委派工具加一个子代理；跑 Harness 的 onboard → finish 流程 | [ ] | 已实现 kernel/subagent.py（spawn/fork 隔离 + 只回摘要 + 并发/递归防护 + 委派工具 + Harness 功能清单/进度日志）+ test_ch10.py |
 | 11 工程与确定性约束 | 改 `PermissionPolicy` 的 deny 列表看 .env 被挡；给 `HookRegistry` 加一条 PostToolUse 改写观察；把 `StopGate.block_cap` 调到 1 看防死循环；跑 UnattendedPlan.preflight() 看五问体检 | [ ] | 已实现 kernel/guardrails.py（权限 allow/ask/deny + Hooks + Sandbox + Stop 检查 + 七类护栏 + 无人值守五问 + settings 渲染）+ test_ch11.py |
 | 12 性能部署与评测 | 改 `ModelRouter` 规则看路由变化；把 `build_ptcc_registry` 的 `head_chars` 调到 100 看摘要大小；给 `Meter.absorb()` 喂带 `prefix_mismatch` 的 usage 看审计失败；跑五组对照报告并改 `InfraConfig.cpu` 看 `compare_infra()` 报环境不可比 | [ ] | 已实现 kernel/performance.py（路由/effort/PTCC/Meter/MeteringModel/退避与 403）+ kernel/evaluation.py（判定器/五组对照/冻结基础设施/读表决策）+ test_ch12.py |
-| 13 前沿展望 | 写一页读书笔记：当前 Agent 的边界在哪 | [ ] | |
+| 13 前沿展望 | 给 `audit_project()` 加一条你自己的反模式探针（如检测硬编码的 API key）；改 `CONSENSUS` 加一条你观察到的共识；把 `CLAUDE.md` 写到 201 行看体检器报 VIOLATION | [ ] | 已实现 kernel/frontier.py（七条共识/方法论拆解/六周路线/八类反模式 + 扫文件体检器/全书收束）+ test_ch13.py |
 
 ---
 

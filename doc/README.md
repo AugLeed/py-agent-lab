@@ -1,6 +1,6 @@
 # doc/ —— 演示数据目录
 
-`make run`（第 01–12 章演示）用到的**真实文件**都放在这里。
+`make run`（第 01–13 章演示）用到的**真实文件**都放在这里。
 
 以前演示用 `tempfile.TemporaryDirectory()`：文件在进程退出时就被删掉，跑完什么也看不到。
 现在改成项目内的固定路径——每次演示都读写下面这些文件，你可以随时打开看、动手改、再跑一遍观察变化。
@@ -16,6 +16,7 @@
 | `ch10/` | 10 Harness | 功能清单 + 进度日志 + 启动脚本 | 演示先重置再写，跑完留最终态；`init.sh` 只读 |
 | `ch11/` | 11 确定性约束 | `settings.json`（权限 + hooks）/ `hooks/scan-secrets.sh` | `settings.json` 演示覆盖写（内容固定）；hook 脚本只读 |
 | `ch12/` | 12 性能部署与评测 | PTCC 大日志 / 评测集 / 审计与对照实验报告 | `report-sample.log`、`eval_cases.json` 只读；两份报告演示覆盖写（内容固定） |
+| `ch13/` | 13 前沿展望 | 反模式体检报告 `audit.json` | `audit.json` 演示覆盖写（内容固定、无时间戳，可 diff）；`README.md` 只读 |
 
 ## 两个约定
 

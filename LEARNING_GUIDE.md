@@ -101,7 +101,7 @@
 | 10 ✅ | `10-子代理与多智能体.md` | ✅ `kernel/subagent.py`（spawn/fork 隔离 + 只回摘要 + 并发/递归防护 + 委派工具 + Harness 跨窗口续作） | ThreadPoolExecutor、闭包绑定、replace、JSON 状态文件 | 子 Agent 有独立上下文，主窗口只收摘要；能说清 Harness 为什么用 JSON 功能清单 |
 | 11 ✅ | `11-工程与确定性约束.md` | ✅ `kernel/guardrails.py`（权限 allow/ask/deny + Hooks + Sandbox + Stop 检查 + 七类护栏 + 无人值守五问 + settings 渲染） | 异常层级、白名单、风险分级、装饰器模式、frozen dataclass | 白名单外命令需要人工确认；Stop 检查能拦住"过早宣布完成" |
 | 12 ✅ | `12-性能部署与评测.md` | ✅ `kernel/performance.py`（路由/effort/PTCC/Meter 审计/退避与 403）、`kernel/evaluation.py`（断言与 LLM 裁判/五组对照/冻结基础设施/读表决策） | Protocol、装饰器、frozen dataclass、TypeVar、带默认参数的注入 | 能说清 PTCC 与 Clearing 的分工；五组对照报告能落盘做 diff |
-| 13 | `13-前沿展望.md` | 阅读笔记 | 概念梳理 | 能说清当前方案的边界 |
+| 13 ✅ | `13-前沿展望.md` | ✅ `kernel/frontier.py`（七条共识映射/方法论拆解/六周路线/八类反模式 + 扫文件的体检器/全书收束） | 结构化静态知识、Callable 探针、frozen dataclass、Path 扫描 | 能说清全书主线；体检器能自动标出踩坑项，其余如实标 SKIP |
 | 附录 | `附录-术语速查路径.md` | 随时查 | 术语表 | 遇到术语就查，不硬记 |
 
 **每章的固定动作**（很重要）：
@@ -113,7 +113,7 @@
 
 ---
 
-## 五、第 01–12 章怎么走（当前仓库范围）
+## 五、第 01–13 章怎么走（当前仓库范围）
 
 ### Day 1 — 先看一次调用（ch01）
 ```bash
@@ -252,6 +252,15 @@ AGENT_MODEL_NAME=glm-4.7
 ### Day 42 — 可复现评测：五组对照与噪音（ch12）
 读 `EvalRunner.evaluate()`：同一个评测集按 `DEFAULT_VARIANTS` 跑五组，判定器（`AssertionJudge` / `LlmJudge`）注入、被测 agent 通过工厂注入——和 Loop 一样的"面向接口"。读 `build_context()`：变体的布尔开关被翻译成已有的 `ContextWindow` / `MemorySession`，不重写三原语。重点读 `InfraConfig` 与 `compare_infra()`：Agentic 评测里环境是解题过程的一部分，跨模型对比前先空载对照，否则"更大的 VM"会伪装成能力提升。跑 `make run` 的第十二章段，打开 `doc/ch12/eval_report.json` 看可 diff 的报告。
 
+### Day 43 — 趋势收敛：把共识映射到代码（ch13）
+读 `kernel/frontier.py` 的 `CONSENSUS`：教案 13.1 的七条共识被拆成「主张 + 证据 + 模块」三段，`module` 字段指向本项目具体文件——这是全书第一次把"设计哲学"变成可追溯的结构化数据。对照 `consensus_table()` 看怎么把宽表收窄成两列以便 diff。留意这一章的性质：**不引入新能力层，Loop 一行不改**，它是对前十二章的"反向审视"。
+
+### Day 44 — 方法论与六周路线（ch13）
+读 `METHODOLOGY_ONE_LINER` 与 `methodology_breakdown()`：教案 13.2 的一句话被拆成「最小高信号窗口 / 不可变边界 / 框架强制」三要素，各自映射到章节——把一句读后感变成可判定的知识。读 `SIX_WEEKS` / `roadmap_table()`：教案 13.3.1 的六周路线，`chapters` 存成 `tuple[str, ...]` 而非字符串，为的是能回答"哪几周用到 ch05"这类查询。这一节全是 immutable 数据（frozen dataclass + tuple），体验"静态知识也该有类型"。
+
+### Day 45 — 反模式体检：把避坑交给机械层（ch13）
+读 `ANTI_PATTERNS` 与 `audit_project()`：教案 13.4 的八条反模式，五条带 Callable 探针（CLAUDE.md 行数、评测基线、模型路由、确定性约束、无人值守刹车），`audit_project(root)` 扫真实文件返回 `ProjectAudit`。重点读两个诚实设计：①没有探针的三条如实标 `auto_checked=False` / SKIP，不假装自动化；②CLAUDE.md 探针在文件不存在时判 PASS——没用这个约定就不算违规。最后读 `final_summary()` 与教案 13.5 对照，跑 `make run` 看第十三章段，打开 `doc/ch13/audit.json` 看体检报告如何做 diff。
+
 ---
 
 ## 六、Java 老手最容易踩的 Python 坑
@@ -271,7 +280,7 @@ AGENT_MODEL_NAME=glm-4.7
 
 ## 七、怎么判断自己学会了
 
-能不看代码回答这十七个问题，就说明 ch01-12 过关了：
+能不看代码回答这十八个问题，就说明 ch01-13 全书过关了：
 
 1. 一次 Agent 调用，消息列表里为什么会有 `role="tool"` 这种消息？谁写的？
 2. 模型返回 `finish_reason="tool_calls"` 时，Loop 接下来做哪三步？
@@ -290,5 +299,6 @@ AGENT_MODEL_NAME=glm-4.7
 15. Stop hook 的 exit 2 是怎么"不改 Loop 一行"就阻止 Agent 收尾的？为什么阻断要有上限？
 16. 一次读 20 个 50KB 文件，PTCC 和 Tool Clearing 分别在哪一步起作用？为什么"事后删"比"一开始短"危害大？
 17. 为什么评测报告必须带 `InfraConfig`？五组对照实验分别验证什么，怎样从表里读出"该不该默认开启"？
+18. 全书方法论一句话是什么？反模式体检器为什么对三条反模式标 SKIP 而不是硬查？
 
-前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。第 6 题在 `kernel/policy.py` 的 `clear_with_policy()` 与教案 7.3.5；第 7 题的答案一句话：**前者是框架自动折叠摘要，后者把读写决策交给模型自己**——教案 7.4.2 的结构化笔记。第 8、9 题在 `kernel/mcp.py` 与教案 8.2.2 / 8.2.4 / 8.2.7：一个 client 专属一个 server 才能隔离能力与缓存；工具清单属于 prompt 前缀，全量枚举既费 token 又毁缓存，所以按需加载 + 前缀隔离。第 10、11 题在 `kernel/skills.py` 与教案 9.1.2 / 9.1.3 / 8.3：元数据常驻、正文按任务加载、捆绑文件按需读取，正文与文件不必进窗口所以「实际上无界」；MCP 解决「够不着」、Skills 解决「不会做」，脚本是不可信输入的边界，必须白名单 + 防穿越 + 超时。第 12、13 题在 `kernel/subagent.py` 与教案 10.1 / 10.2：spawn 是全新 `[system, user]` 窗口、fork 把父快照当静态前缀，两者的 history 都是局部变量、返回只剩摘要——这是上下文隔离的核心；Harness 用 JSON 是因为模型更不容易重写它，且只暴露 `mark_passed()` 把写权限锁在 passes 字段，`finish()` 拒绝过早宣布胜利则对应教案 10.2.2 的 premature victory 失败模式。第 14、15 题在 `kernel/guardrails.py` 与教案 11.2 / 11.4 / 11.10：扫描密钥是「零例外」规则，必须放确定性层（hook + `onFailure: block`），写进 CLAUDE.md 只是让模型"尽量记得"，它会忘、会绕；Stop hook 的 exit 2 由 `StopHookModel.chat()` 翻译成一次 `stop_check` 工具调用，Loop 照常 dispatch 把 stderr 当观察回填，模型看到原因就继续干活——Loop 的三个不变量一个没破；阻断上限（教案的 8 次）防止检查永远不过时 Agent 无限重试烧钱，到顶就放行本轮但保留原因。第 16、17 题在 `kernel/performance.py` 和 `kernel/evaluation.py`：PTCC 在工具 handler 里就把完整输出挡在窗口外（模型只收摘要），Clearing 是结果已经进历史后再按策略清掉旧工具结果——事后删意味着模型已经读过噪声、推理链已形成，还容易破坏前缀缓存；评测五组是 A 基线 / B 仅缓存 / C +Clearing / D +Compaction / E 全开，逐组对比"成功率 / 成本 / 延迟"，纯赚的（成功率不变、成本降）才默认开启；`InfraConfig` 冻结 CPU/内存/超时/并发，因为 Agentic 评测的资源配置本身会影响跑分，不冻结就没法判断差异来自模型还是环境。
+前两题的答案在 `kernel/protocol.py` + `kernel/loop.py` 里；第 3 题在 `kernel/tool.py` 的 `ToolRegistry.dispatch()` 和 `safe_read_file()` 里有完整实现——错误变成 `ok=false` 的结构化观察，模型读得懂、能自愈。第 4、5 题在 `kernel/memory.py` 和教案 6.4 / 6.5 里。第 6 题在 `kernel/policy.py` 的 `clear_with_policy()` 与教案 7.3.5；第 7 题的答案一句话：**前者是框架自动折叠摘要，后者把读写决策交给模型自己**——教案 7.4.2 的结构化笔记。第 8、9 题在 `kernel/mcp.py` 与教案 8.2.2 / 8.2.4 / 8.2.7：一个 client 专属一个 server 才能隔离能力与缓存；工具清单属于 prompt 前缀，全量枚举既费 token 又毁缓存，所以按需加载 + 前缀隔离。第 10、11 题在 `kernel/skills.py` 与教案 9.1.2 / 9.1.3 / 8.3：元数据常驻、正文按任务加载、捆绑文件按需读取，正文与文件不必进窗口所以「实际上无界」；MCP 解决「够不着」、Skills 解决「不会做」，脚本是不可信输入的边界，必须白名单 + 防穿越 + 超时。第 12、13 题在 `kernel/subagent.py` 与教案 10.1 / 10.2：spawn 是全新 `[system, user]` 窗口、fork 把父快照当静态前缀，两者的 history 都是局部变量、返回只剩摘要——这是上下文隔离的核心；Harness 用 JSON 是因为模型更不容易重写它，且只暴露 `mark_passed()` 把写权限锁在 passes 字段，`finish()` 拒绝过早宣布胜利则对应教案 10.2.2 的 premature victory 失败模式。第 14、15 题在 `kernel/guardrails.py` 与教案 11.2 / 11.4 / 11.10：扫描密钥是「零例外」规则，必须放确定性层（hook + `onFailure: block`），写进 CLAUDE.md 只是让模型"尽量记得"，它会忘、会绕；Stop hook 的 exit 2 由 `StopHookModel.chat()` 翻译成一次 `stop_check` 工具调用，Loop 照常 dispatch 把 stderr 当观察回填，模型看到原因就继续干活——Loop 的三个不变量一个没破；阻断上限（教案的 8 次）防止检查永远不过时 Agent 无限重试烧钱，到顶就放行本轮但保留原因。第 16、17 题在 `kernel/performance.py` 和 `kernel/evaluation.py`：PTCC 在工具 handler 里就把完整输出挡在窗口外（模型只收摘要），Clearing 是结果已经进历史后再按策略清掉旧工具结果——事后删意味着模型已经读过噪声、推理链已形成，还容易破坏前缀缓存；评测五组是 A 基线 / B 仅缓存 / C +Clearing / D +Compaction / E 全开，逐组对比"成功率 / 成本 / 延迟"，纯赚的（成功率不变、成本降）才默认开启；`InfraConfig` 冻结 CPU/内存/超时/并发，因为 Agentic 评测的资源配置本身会影响跑分，不冻结就没法判断差异来自模型还是环境。第 18 题在 `kernel/frontier.py`：一句话方法论是"让模型眼之所见永远是最小的高信号窗口；让不可变的安全与质量边界永远由搭架强制执行，而不是靠模型记得"；三条反模式（编辑压缩产物、事后删历史、评测用丢推理框架）没有可靠的文件级机械探针——靠扫文件判不出运行时有没有改写压缩产物，硬查只会给出假阳性，所以如实标 SKIP 交人工审查，这正是"不假装自动化"的诚实设计。

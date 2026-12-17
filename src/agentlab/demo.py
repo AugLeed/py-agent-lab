@@ -1,4 +1,4 @@
-"""第 12 章演示：性能部署 + 评测 + 确定性约束 + 子代理 + Harness + Skills + MCP + Loop。
+"""第 13 章演示：前沿收束 + 性能部署 + 评测 + 确定性约束 + 子代理 + Harness + Skills + MCP + Loop。
 
 全部用 Mock 模式即可运行，不需要 API Key。
 演示用到的真实文件统一放在项目根的 doc/ 目录（见 doc/README.md），
@@ -27,6 +27,15 @@ from agentlab.kernel.evaluation import (
     Variant,
     compare_infra,
     read_table,
+)
+from agentlab.kernel.frontier import (
+    CONSENSUS,
+    METHODOLOGY_ONE_LINER,
+    audit_project,
+    consensus_table,
+    final_summary,
+    methodology_breakdown,
+    roadmap_table,
 )
 from agentlab.kernel.guardrails import (
     AgentSettings,
@@ -876,6 +885,46 @@ def show_evaluation() -> None:
     print("  Loop 仍未改一行：评测靠 agent_factory 注入，Loop/Agent/Mock 都能同台比较")
 
 
+def show_frontier() -> None:
+    """第十三章演示：共识 / 方法论 / 六周路线 / 反模式体检——把全书串起来。
+
+    这一章没有新能力层，所以演示的是「静态知识结构化 + 体检器扫真实文件」：
+    前十二章写的代码在这里被反过来审视一遍，看有没有踩教案 13.4 的坑。
+    """
+    print("\n" + "=" * 60)
+    print("[13.1] 趋势共识：两家的架构共识，每条映射到本项目模块")
+    print("=" * 60)
+    print(consensus_table())
+    print(f"  共 {len(CONSENSUS)} 条共识（教案 13.1 的七条）")
+
+    print(f"\n[13.2] 方法论一句话：{METHODOLOGY_ONE_LINER}")
+    for part in methodology_breakdown():
+        print(f"  · {part.keyword}（{part.chapters}）：{part.explanation}")
+
+    print("\n[13.3] 六周进阶路线")
+    print(roadmap_table())
+
+    print("\n[13.4] 反模式体检：扫本项目真实文件（能自动查的才查，其余标 SKIP）")
+    audit = audit_project(PROJECT_ROOT)
+    print(audit.render())
+    print(f"  结论：passed={audit.passed}，踩坑 {len(audit.violations)} 项"
+          f"，自动检查 {audit.as_dict()['auto_checkable']} 项")
+
+    # 报告落盘：和 ch12 的 eval_report.json 一样可进版本库做 diff。
+    report_path = DOC_ROOT / "ch13" / "audit.json"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(
+        json.dumps(audit.as_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(f"  体检报告已写入 {report_path.relative_to(PROJECT_ROOT)}（可进版本库做 diff）")
+
+    print("\n[13.5] 全书收束")
+    closing = final_summary()
+    print(f"  主线：{closing.mainline}")
+    print(f"  达成：{closing.achieved_when}")
+    print("  这一章 Loop 仍未改一行：收束层只读文件、输出报告，不碰运行时")
+
+
 def _reset_harness_files() -> None:
     """把 doc/ch10 的功能清单与进度日志重置到初始态，保证演示幂等。
 
@@ -920,10 +969,10 @@ def _reset_harness_files() -> None:
 
 
 def run_demo() -> None:
-    """内置演示：Loop / 工具 / 上下文 / 记忆 / MCP / Skills / 子代理 / Harness / 护栏 / 评测。"""
+    """内置演示：Loop / 工具 / 上下文 / 记忆 / MCP / Skills / 子代理 / Harness / 护栏 / 评测 / 收束。"""  # noqa: E501
     model = model_from_env()
     print("=" * 60)
-    print("py-agent-lab · 第 12 章 性能部署 + 评测 + 确定性约束 + 子代理 + Harness + Loop")
+    print("py-agent-lab · 第 13 章 前沿收束 + 性能评测 + 确定性约束 + 子代理 + Harness + Loop")
     print("=" * 60)
     chat(model, "现在几点？", context=ContextWindow(keep_recent=1))
     print("\n" + "-" * 60)
@@ -940,6 +989,7 @@ def run_demo() -> None:
     show_guardrails()
     show_performance()
     show_evaluation()
+    show_frontier()
 
 
 if __name__ == "__main__":

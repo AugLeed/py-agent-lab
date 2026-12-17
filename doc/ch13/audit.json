@@ -1,0 +1,55 @@
+{
+  "passed": true,
+  "auto_checkable": 5,
+  "violations": 0,
+  "findings": [
+    {
+      "name": "三件套全开、从不评测",
+      "violated": false,
+      "evidence": "评测模块=True，评测报告=True",
+      "auto_checked": true
+    },
+    {
+      "name": "编辑/改写压缩产物",
+      "violated": false,
+      "evidence": "无机械探针，需人工审查",
+      "auto_checked": false
+    },
+    {
+      "name": "事后删历史以省 token",
+      "violated": false,
+      "evidence": "无机械探针，需人工审查",
+      "auto_checked": false
+    },
+    {
+      "name": "每请求都走最强模型",
+      "violated": false,
+      "evidence": "发现模型路由=True",
+      "auto_checked": true
+    },
+    {
+      "name": "CLAUDE.md 写成 500 行",
+      "violated": false,
+      "evidence": "无 CLAUDE.md（未使用此约定）",
+      "auto_checked": true
+    },
+    {
+      "name": "把『零例外』规则写在提示词里",
+      "violated": false,
+      "evidence": "发现确定性约束模块=True",
+      "auto_checked": true
+    },
+    {
+      "name": "用会丢推理的通用框架做评测",
+      "violated": false,
+      "evidence": "无机械探针，需人工审查",
+      "auto_checked": false
+    },
+    {
+      "name": "无人值守不加预算/轮次上限",
+      "violated": false,
+      "evidence": "发现轮次/预算刹车=True",
+      "auto_checked": true
+    }
+  ]
+}
